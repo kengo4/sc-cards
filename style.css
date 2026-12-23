@@ -9,7 +9,7 @@ header::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-ins
 header .in{padding-block:calc(8px + env(safe-area-inset-top)) 24px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;font-weight:700}
 .top button{min-height:44px;border:0;background:none;color:inherit;padding:0 4px}.top button,.top>span:last-child{white-space:nowrap;flex:none;font-size:15px}
-.top span{text-align:center}
+.top span{text-align:center}.top h1{margin:0;font-size:16px}
 h1{font-size:clamp(21px,5.700vw,30px);line-height:1.45;font-weight:800;margin:14px 0 0;text-wrap:pretty}
 h2{font-size:20px;line-height:1.4;font-weight:800;margin:40px 0 10px}
 p{margin:0 0 12px}
@@ -47,14 +47,12 @@ details{margin:2px 0 8px}summary{cursor:pointer;font-weight:700;min-height:44px;
 .hook{background:var(--ink);color:var(--bg);padding:16px 18px;border-radius:8px;font-size:18px;font-weight:800;line-height:1.6}
 .rate{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:8px 0 max(10px,env(safe-area-inset-bottom));z-index:2}
 .rate .in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 10px}
-.rate button{font-size:14px;padding:6px 0;border-width:0 0 6px;border-radius:8px 8px 4px 4px;background:var(--soft);min-height:62px}
-.rate span{display:block;font-size:13px;font-weight:500}
+.rate button{font-size:14px;padding:6px 0;border-width:0 0 6px;border-radius:8px 8px 4px 4px;background:var(--soft);min-height:56px}
 .back{padding-bottom:110px}
 .ord{display:grid;gap:8px;margin:20px 0;padding:0;list-style:none}
 .ord button:disabled{opacity:1}.ord button{width:100%;text-align:left;display:grid;grid-template-columns:30px 1fr;gap:6px;border-color:var(--line);font-size:15px}
 .ord button b{font-size:18px}.ord .y{border-color:var(--s4)}.ord .n{border-color:var(--s1)}
 #home header,#rec header,#set header,#end header{background:light-dark(#1b2150,#262c5c);color:#fff}
-#home h1{font-size:28px;margin-top:4px}
 .go{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;margin-top:16px}
 .go button{min-height:58px;border:0;background:#fff;color:#1b2150;font-size:18px}.go button+button{background:none;color:inherit;border:2px solid;font-size:15px}
 .stat{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0;gap:8px}.stat b{display:block;font-size:23px;line-height:1.25;font-weight:800}.stat span{font-size:13px;color:var(--sub)}

@@ -11,12 +11,13 @@ test('同じ日に何度解いても間隔は伸びない', () => { const s = C.
 test('夜中3時は前の日', () => { assert.equal(C.dayOf(at(D, 3, 59)), D - 1); assert.equal(C.dayOf(at(D, 4)), D); });
 test('2台の記録を合算し重複は1回', () => { const a = R('1', 3, at(D)), b = R('1', 2, at(D, 13), 'b'); const s = C.replay([b, a, a]); assert.equal(s.answers.length, 2); assert.equal(s.cards['1'].lv, 2); });
 test('取り消し', () => { const a = R('1', 1, at(D)); const s = C.replay([a, { k: 'x', o: C.keyOf(a), t: at(D) + 5, d: 'a' }]); assert.equal(s.answers.length, 0); assert.equal(s.cards['1'], undefined); });
-test('新規は1日の上限まで', () => { const cs = Array.from({ length: 15 }, (_, i) => card('c' + i)); assert.equal(C.queue(cs, C.replay([]), D).fresh.length, 10); assert.equal(C.queue(cs, C.replay([R('c0', 3, at(D))]), D).fresh.length, 9); });
-test('忘れたカードは同じ日にまた出る', () => { const q = C.queue([card('1')], C.replay([R('1', 1, at(D))]), D); assert.equal(q.due.length, 1); });
+const ids = (cs, ev) => C.queue(cs, C.replay(ev), D).map(c => c.id);
+test('枚数の上限はなく、全カードが並ぶ', () => { const cs = Array.from({ length: 35 }, (_, i) => card('c' + i)); assert.equal(ids(cs, []).length, 35); assert.equal(new Set(ids(cs, [R('c0', 3, at(D)), R('c1', 1, at(D))])).size, 35); });
+test('忘れかけ2枚ごとに未着手1枚、覚えたものは最後', () => { const cs = ['n1', 'n2', 'a', 'b', 'c', 'ok'].map(i => card(i)); assert.deepEqual(ids(cs, [R('a', 1, at(D)), R('b', 1, at(D, 13)), R('c', 1, at(D, 14)), R('ok', 4, at(D))]), ['a', 'b', 'n1', 'c', 'n2', 'ok']); });
 test('試験後に回るカードは試験前1週間に出る', () => { const c = card('1'), s = C.DEFAULTS, ex = C.dayNum(s.examA); const d = C.dueOf(c, { lv: 4, int: 45, due: ex + 20, last: ex - 25 }, s, ex - 10); assert.ok(d >= ex - 7 && d < ex); const again = C.dueOf(c, { lv: 4, int: 45, due: ex + 20, last: ex - 1 }, s, ex - 1); assert.equal(again, ex + 20); });
 test('科目A後は科目Bの日を使う', () => { const s = C.DEFAULTS, a = C.dayNum(s.examA); assert.equal(C.examFor(card('1'), s, a + 1), C.dayNum(s.examB)); assert.equal(C.examFor(card('1', 'A'), s, a + 1), null); });
 test('絞り込み', () => { const cs = [card('1', 'A'), card('2', 'AB', 1, 'y'), card('3')]; const s = C.replay([R('2', 1, at(D)), R('3', 2, at(D, 13))]); assert.deepEqual(C.pick(cs, s, { ex: 'B', lv: [1, 2] }).map(c => c.id), ['2', '3']); assert.deepEqual(C.pick(cs, s, { lv: [0] }).map(c => c.id), ['1']); assert.deepEqual(C.pick(cs, s, { g: 'y' }).map(c => c.id), ['2']); });
 const days = l => l.map(d => ({ day: d }));
 test('連続日数', () => { assert.equal(C.streak([], 10), 0); assert.equal(C.streak(days([8, 9, 10]), 10), 3); assert.equal(C.streak(days([8, 9]), 10), 2); assert.equal(C.streak(days([1, 2, 3, 4, 5, 6, 8, 9]), 9), 8); assert.equal(C.streak(days([1, 2, 4, 5, 7]), 7), 3); assert.equal(C.streak(days([7]), 9), 1); assert.equal(C.streak(days([6]), 9), 0); assert.equal(C.streak(days([4, 5, 6]), 9), 0); });
-test('消したカードの記録があっても壊れない', () => { const s = C.replay([R('old', 3, at(D))]); const t = C.stats([card('1')], s, D); assert.equal(t.seen, 0); assert.equal(t.total, 1); assert.equal(t.lapDay, D + 1); });
+test('消したカードの記録があっても壊れない', () => { const s = C.replay([R('old', 3, at(D))]); const t = C.stats([card('1')], s, D); assert.equal(t.seen, 0); assert.equal(t.total, 1); });
 test('正答率は思い出せた以上', () => assert.equal(C.stats([card('1')], C.replay([R('1', 1, at(D)), R('1', 2, at(D, 13)), R('1', 3, at(D, 14)), R('1', 4, at(D, 15))]), D).rate, 50));

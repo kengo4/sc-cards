@@ -2,7 +2,7 @@
 // 記録は「できごと」の列。 {k:'r',c:カードID,r:1-4,t:時刻,d:端末} 回答 / {k:'x',o:取り消す回答のkey} / {k:'f',c,v:要確認の有無,n:メモ} / {k:'s',n:設定名,v:値}
 export const LV = ['未着手', '忘れた', 'あやふや', '思い出せた', '即答できた'];
 export const LADDER = { 3: [3, 7, 14, 30, 60], 4: [7, 21, 45, 90] };
-export const DEFAULTS = { perDay: 10, examA: '2027-03-01', examB: '2027-03-28', chunk: 20 };
+export const DEFAULTS = { examA: '2027-03-01', examB: '2027-03-28', chunk: 20 };
 
 const HOUR = 36e5;
 // 1日は朝4時に切り替わる。日付を通し番号で返す
@@ -57,17 +57,21 @@ export function dueOf(card, st, s, today) {
   return target > st.last ? target : st.due;
 }
 
+// 「はじめる」の順番。日ごとの上限はなく、いつでも全カードが並ぶ。
+// 忘れかけのカード2枚につき未着手を1枚はさみ、まだ覚えていそうなカードは最後に回す
 export function queue(cards, state, today) {
-  const s = state.settings, due = [], fresh = [];
+  const due = [], fresh = [], later = [];
   for (const c of cards) {
     const st = state.cards[c.id];
-    if (!st) fresh.push(c); else { const d = dueOf(c, st, s, today); if (d <= today) due.push([c, st, d]); }
+    if (!st) fresh.push(c); else { const d = dueOf(c, st, state.settings, today); (d <= today ? due : later).push([c, st, d]); }
   }
-  // 忘れかけの順：間隔に対して遅れが大きいもの、覚え度が低いもの、優先度が高いもの
+  // 忘れかけの順：覚え度が低いもの、間隔に対して遅れが大きいもの、優先度が高いもの
   due.sort((x, y) => x[1].lv - y[1].lv || (today - y[2]) / (y[1].int + 1) - (today - x[2]) / (x[1].int + 1) || x[0].p - y[0].p);
   fresh.sort((a, b) => a.p - b.p);
-  const begun = Object.values(state.first).filter(d => d === today).length;
-  return { due: due.map(x => x[0]), fresh: fresh.slice(0, Math.max(0, s.perDay - begun)), unseen: fresh.length };
+  later.sort((x, y) => x[1].lv - y[1].lv || x[1].last - y[1].last);
+  const out = [], a = due.map(x => x[0]);
+  while (a.length || fresh.length) out.push(...a.splice(0, 2), ...fresh.splice(0, 1));
+  return out.concat(later.map(x => x[0]));
 }
 
 export function pick(cards, state, { ex = '', lv = [], g = '' } = {}) {
@@ -95,6 +99,5 @@ export function stats(cards, state, today) {
   const weeks = []; for (let w = 7; w >= 0; w--) { const e = today - w * 7, l = answers.filter(a => a.day > e - 7 && a.day <= e); weeks.push({ d: e, n: l.length, rate: rate(l) }); }
   const starts = Object.entries(state.first).filter(([c]) => cards.some(x => x.id === c)).map(x => x[1]).sort((a, b) => a - b);
   const marks = [10, 30, 100, 200, 300, 400, 500].filter(m => m < cards.length).concat(cards.length).map(m => ({ m, d: starts[m - 1] ?? null }));
-  const left = cards.length - seen;
-  return { total: answers.length, rate: rate(answers), today: answers.filter(a => a.day === today).length, streak: streak(answers, today), days, weeks, marks, seen, left, lapDay: left ? today + Math.ceil(left / Math.max(1, state.settings.perDay)) : null };
+  return { total: answers.length, rate: rate(answers), today: answers.filter(a => a.day === today).length, streak: streak(answers, today), days, weeks, marks, seen };
 }

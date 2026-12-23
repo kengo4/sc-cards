@@ -23,7 +23,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   const answer = async (p, r) => { await click(p, '#show'); await click(p, `[data-r="${r}"]`); };
 
   const [c1, p] = await mk();
-  ok('最初は全部未着手', /未着手 30/.test(await txt(p, '.key'))); ok('新規10枚', /新規10枚/.test(await txt(p, 'h1')));
+  ok('最初は全部未着手', /未着手 30/.test(await txt(p, '.key'))); ok('上に枚数を出さない', !/枚/.test(await txt(p, 'header')));
   ok('苦手は押せない', await p.locator('#weak').isDisabled());
   await click(p, '[data-ex="B"]'); ok('科目Bで29枚', /29枚/.test(await txt(p, '#all')), await txt(p, '#all'));
   await click(p, '[data-lv="3"]'); ok('条件に合うものがなければ押せない', await p.locator('#all').isDisabled()); await click(p, '[data-lv="3"]'); await click(p, '[data-ex=""]');
@@ -44,13 +44,25 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' });
 
   // 回答、取り消し、忘れたの出直し
-  await click(p, '#start'); const q1 = await txt(p, 'h1'); await click(p, '#show'); ok('間隔の表示', /今日中/.test(await txt(p, '[data-r="1"]')) && /明日/.test(await txt(p, '[data-r="2"]')) && /3日後/.test(await txt(p, '[data-r="3"]')) && /7日後/.test(await txt(p, '[data-r="4"]')));
+  await click(p, '#start'); const q1 = await txt(p, 'h1'); await click(p, '#show'); ok('評価の下に日付を出さない', !/日|中/.test(await txt(p, '.rate')));
   await click(p, '.vs summary'); ok('取り違えやすいカードを解説の中で見る', /使い回さない/.test(await txt(p, '.vs')));
-  await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたは今回の中で出直す', /残り10枚/.test(await txt(p, 'header')));
+  await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたは今回の中で出直す', /残り20枚/.test(await txt(p, 'header')));
   await click(p, '#undo'); ok('1つ戻す', await txt(p, 'h1') === q1 && /未着手/.test(await txt(p, 'header'))); await click(p, '[data-r="3"]'); for (const r of [4, 2, 3, 3, 3, 4, 3, 3, 3]) await answer(p, r);
-  await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
+  await click(p, '#bk'); await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
   ok('色ごとの数', /未着手 20[\s\S]*忘れた 0[\s\S]*あやふや 1[\s\S]*思い出せた 7[\s\S]*即答できた 2/.test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));
-  ok('今日のぶんは終わり', /終わり/.test(await txt(p, 'h1'))); await click(p, '#weak'); ok('苦手だけ', /あやふや/.test(await txt(p, 'header'))); await p.goBack(); ok('戻るボタンでホーム', await p.locator('#start').count() === 1);
+  // 選んだ定着度だけが出る
+  {
+    const [cf, q] = await mk(); q.setDefaultTimeout(8000); await click(q, '[data-lv="0"]');
+    for (const b of ['#start', '#all', '[data-g="web"]']) {
+      let bad = 0, k = 0; const see = async () => { k++; if (!/未着手/.test(await txt(q, 'header'))) bad++; };
+      await click(q, b); for (let i = 0; i < (b === '#start' ? 8 : 2); i++) { await see(); await answer(q, 1); }
+      if (await q.locator('#bk').count()) await click(q, '#bk');
+      if (await q.locator('#more').count()) { await click(q, '#more'); await see(); await click(q, '#bk'); } else await click(q, '#hm');
+      ok('未着手を選ぶと未着手だけ ' + b, !bad && k > 2 - (b[0] === '['), `${bad}/${k}`);
+    }
+    await click(q, '[data-lv="0"]'); await click(q, '[data-lv="1"]'); await click(q, '#start'); let bad = 0; for (let i = 0; i < 8; i++) { if (!/忘れた/.test(await txt(q, 'header'))) bad++; await answer(q, i % 2 ? 1 : 3); } ok('忘れたを選ぶと忘れただけ', !bad, bad); await cf.close();
+  }
+ await click(p, '#weak'); ok('苦手だけ', /あやふや/.test(await txt(p, 'header'))); await p.goBack(); ok('戻るボタンでホーム', await p.locator('#start').count() === 1);
 
   // 並べ替えカード
   await click(p, '[data-c="log-volatility"]'); const n = await p.locator('.ord button').count(); for (let i = 0; i < n; i++) await p.locator('.ord button').nth(i).click(); await click(p, '#show'); ok('並べ替えの答え合わせ', /レジスタ/.test(await p.locator('.ord button').first().innerText()) && await p.locator('.ord .y,.ord .n').count() === n);
@@ -74,7 +86,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   await p2.evaluate(() => localStorage.clear()); await p2.reload(); await p2.waitForSelector('#start'); ok('端末を消すと空', /未着手 30/.test(await txt(p2, '.key'))); await setSync(p2, 'k/log', 'good'); ok('消えても戻る', await txt(p2, '.key') === k1);
   // 書き出しと読み込み
   await click(p, '#toSet'); const [dl] = await Promise.all([p.waitForEvent('download'), click(p, '#dl')]); const f = await dl.path(); const [c3, p3] = await mk(); await click(p3, '#toSet'); await p3.setInputFiles('#uf', { name: 'a.jsonl', mimeType: 'text/plain', buffer: fs.readFileSync(f) }); await p3.waitForTimeout(200); await click(p3, '#bk'); ok('書き出して読み込む', await txt(p3, '.key') === k1);
-  await click(p, '#pd'); await p.fill('#pd', '5'); await p.locator('#ea').click(); await click(p, '#bk'); await p3.close();
+  await p.fill('#ea', '2027-03-02'); await p.locator('#eb').click(); await click(p, '#bk'); await p3.close();
   // 新しい版
   over['style.css'] = fs.readFileSync(path.join(root, 'style.css')) + '\n.v2{}'; over['sw.js'] = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').replace(/v-\w+/, 'v-test2222');
   await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await p.waitForFunction(() => /新しい版/.test(document.getElementById('note').innerText) && !document.getElementById('note').hidden); await Promise.all([p.waitForNavigation(), click(p, '#note button')]); await p.waitForSelector('#start');

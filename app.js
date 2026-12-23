@@ -1,5 +1,5 @@
 import { CARDS, GENRES } from './cards/index.js';
-import { LV, dayOf, dayNum, dayDate, keyOf, step, replay, dueOf, queue, pick, counts, stats } from './core.js';
+import { LV, dayOf, dayNum, dayDate, keyOf, replay, queue, pick, counts, stats } from './core.js';
 import * as S from './sync.js';
 
 const $ = i => document.getElementById(i), app = $('app'), byId = Object.fromEntries(CARDS.map(c => [c.id, c])), gname = Object.fromEntries(GENRES);
@@ -45,36 +45,37 @@ const bindTop = () => { $('bk').onclick = () => go('home'); };
 function draw() { app.innerHTML = `<div id="${view}"></div>`; ({ home, card, end, rec, set })[view](); }
 
 function home() {
-  const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), s = state.settings;
+  const t = today(), st = stats(CARDS, state, t), s = state.settings;
   const [nm, d] = t <= dayNum(s.examA) ? ['科目A', dayNum(s.examA)] : ['科目B', dayNum(s.examB)];
-  const n = q.due.length + q.fresh.length, weak = pick(CARDS, state, { lv: [1, 2] }).length, sum = counts(CARDS, state);
+  const wf = { ex, lv: [1, 2] }, weak = pick(CARDS, state, wf).length, sum = counts(CARDS, state);
   const f = { ex, lv: [...lv] }, hit = pick(CARDS, state, f);
-  $('home').innerHTML = `<header><div class="in"><div class="top"><span>${d >= t ? `${nm}（${md(d)}）まで${d - t}日` : '試験おつかれさまでした'}</span><span><button id="toRec">記録</button><button id="toSet">設定</button></span></div>
-<h1>${n ? `今日は${[q.due.length && `復習${q.due.length}枚`, q.fresh.length && `新規${q.fresh.length}枚`].filter(Boolean).join('＋')}` : '今日のぶんは終わりです'}</h1>
-<div class="go"><button id="start" ${n ? '' : 'disabled'}>はじめる</button><button id="weak" ${weak ? '' : 'disabled'}>苦手だけ5分</button></div></div></header>
-<main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率'], [st.left ? `${st.lapDay - t}日` : '達成', '1周まで']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+  $('home').innerHTML = `<header><div class="in"><div class="top"><h1>${d >= t ? `${nm}（${md(d)}）まで${d - t}日` : '試験おつかれさまでした'}</h1><span><button id="toRec">記録</button><button id="toSet">設定</button></span></div>
+<div class="go"><button id="start" ${hit.length ? '' : 'disabled'}>はじめる</button><button id="weak" ${weak ? '' : 'disabled'}>苦手だけ5分</button></div></div></header>
+<main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率'], [st.today, '今日']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
 <h2>${CARDS.length}枚の定着度</h2><div class="map" style="--n:${CARDS.length <= 60 ? 10 : 25}">${GENRES.flatMap(([g]) => CARDS.filter(c => c.g === g)).map(c => { const l = state.cards[c.id]?.lv ?? 0; return `<button data-c="${c.id}" style="background:${col(l)}" aria-label="${esc(c.q)}（${LV[l]}）"></button>`; }).join('')}</div>
 <div class="key">${LV.map((x, i) => `<span><i style="background:${col(i)}"></i>${x} ${sum[i]}</span>`).join('')}</div>
-<h2>選んで解く</h2><p>科目と定着度で絞れます。定着度は複数選べます。ジャンルを押すと、そのジャンルだけ解きます。</p>
+<h2>選んで解く</h2><p>選んだ科目と定着度のカードだけが出ます。「はじめる」にも効きます。定着度は複数選べます。</p>
 <div class="seg">${[['', 'すべて'], ['A', '科目A'], ['B', '科目B']].map(([k, x]) => `<button data-ex="${k}" aria-pressed="${ex === k}">${x}</button>`).join('')}</div>
 <div class="lv">${LV.map((x, i) => `<button data-lv="${i}" aria-pressed="${lv.has(i)}"><i style="background:${col(i)}"></i>${x}</button>`).join('')}</div>
 <button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button>
 ${GENRES.map(([g, name]) => { const cs = CARDS.filter(c => c.g === g && (!ex || c.ex.includes(ex))); if (!cs.length) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g }).length; return `<button class="gen" data-g="${g}" ${h ? '' : 'disabled'}><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / cs.length * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}
 <p class="sync" id="sync">${syncText()}</p></main>`;
-  $('start').onclick = () => start([...q.due, ...q.fresh].slice(0, s.chunk), 'day');
-  $('weak').onclick = () => start(mix(pick(CARDS, state, { lv: [1, 2] })).sort((a, b) => state.cards[a.id].lv - state.cards[b.id].lv), 'weak');
+  $('start').onclick = () => begin(f, 'day');
+  $('weak').onclick = () => begin(wf, 'weak');
   $('toRec').onclick = () => go('rec'); $('toSet').onclick = () => go('set');
-  $('all').onclick = () => start(mix(hit), 'pick');
+  $('all').onclick = () => begin(f, 'pick');
   const keep = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); const y = scrollY; draw(); scrollTo(0, y); });
   keep('[data-ex]', b => { ex = b.dataset.ex; flash = `[data-ex="${ex}"]`; });
   keep('[data-lv]', b => { const i = +b.dataset.lv; lv.has(i) ? lv.delete(i) : lv.add(i); flash = `[data-lv="${i}"]`; });
-  app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => start(mix(pick(CARDS, state, { ...f, g: b.dataset.g })), 'pick'));
+  app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => begin({ ...f, g: b.dataset.g }, 'pick'));
   app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
   if (flash) { app.querySelector(flash)?.focus({ preventScroll: true }); flash = ''; }
 }
 
 const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function start(cards, mode) { ses = { list: cards.map(c => c.id), mode, t0: Date.now(), n: 0, up: 0, open: false, hist: [] }; go('card'); }
+// f は選んだ条件。出題の途中も、続けて解くときも、この条件に合うカードだけを出す
+function begin(f, mode) { const l = queue(pick(CARDS, state, f), state, today()); start(mode === 'pick' ? mix(l) : mode === 'day' ? l.slice(0, state.settings.chunk) : l, mode, f); }
+function start(cards, mode, f) { ses = { list: cards.map(c => c.id), mode, f, t0: Date.now(), n: 0, up: 0, open: false, hist: [] }; go('card'); }
 
 const ansHtml = c => `<div class="ans">${c.a.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>`;
 function card() {
@@ -119,9 +120,8 @@ ${byId[c.pair] ? `<details class="vs"><summary>取り違えやすいカードも
   b.querySelectorAll('[data-s]').forEach((x, i) => x.onclick = () => scene(i)); scene(0);
   $('fy').onclick = () => { if (save({ k: 'f', c: c.id, v: 1, n: $('fn').value.trim() })) { $('fd').open = false; note('要確認の印を付けました。記録の画面で一覧を見られます。'); } };
   if ($('fx')) $('fx').onclick = () => { if (save({ k: 'f', c: c.id, v: 0 })) { $('fd').open = false; note('印を外しました。'); } };
-  const nextDay = r => { const s = step(st, r, t), d = r === 1 ? t : dueOf(c, s, state.settings, t); return d <= t ? '今日中' : d === t + 1 ? '明日' : `${d - t}日後`; };
   const bar = document.createElement('div'); bar.className = 'rate';
-  bar.innerHTML = `<div class="in">${[1, 2, 3, 4].map(r => `<button data-r="${r}" style="border-color:${col(r)}">${LV[r]}<span>${nextDay(r)}</span></button>`).join('')}</div>`;
+  bar.innerHTML = `<div class="in">${[1, 2, 3, 4].map(r => `<button data-r="${r}" style="border-color:${col(r)}">${LV[r]}</button>`).join('')}</div>`;
   $('card').append(bar); bar.querySelectorAll('button').forEach(x => x.onclick = () => rate(c, +x.dataset.r));
   if (!quiet) b.querySelector('.ans').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
@@ -129,6 +129,8 @@ function rate(c, r) {
   const old = state.cards[c.id]?.lv ?? 0, ev = save({ k: 'r', c: c.id, r }); if (!ev) return;
   ses.hist.push({ c: c.id, key: keyOf(ev), list: [...ses.list], up: r > old ? 1 : 0 }); ses.n++; if (r > old) ses.up++;
   ses.list.shift(); if (r === 1) ses.list.splice(Math.min(5, ses.list.length), 0, c.id);
+  // 答えて定着度が変わり、選んだ条件から外れたカードは、もう出さない
+  if (ses.f) ses.list = ses.list.filter(i => byId[i] && pick([byId[i]], state, ses.f).length);
   if (ses.mode === 'weak' && Date.now() - ses.t0 >= 3e5) ses.list = [];
   next();
 }
@@ -137,11 +139,11 @@ const next = () => ses.list.length ? go2('card') : (doSync(), go2('end'));
 function undo() { const h = ses.hist.pop(); if (!h || !save({ k: 'x', o: h.key })) return; ses.list = h.list; ses.n--; ses.up -= h.up; ses.open = true; go2('card'); note('1つ前の回答を取り消しました。'); }
 function end() {
   if (!ses) return go('home');
-  const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), more = [...q.due, ...q.fresh], bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
+  const t = today(), st = stats(CARDS, state, t), more = ses.f ? pick(CARDS, state, ses.f).length : 0, bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
   $('end').innerHTML = `<header><div class="in"><h1>${ses.n}回答えました</h1><p style="margin:10px 0 0">${ses.up ? `${ses.up}回、定着度が上がりました。` : ''}${st.streak > 1 ? `${st.streak}日続いています。` : ''}</p></div></header>
 <main class="in">${bad.length ? `<h2>もう一度見たいカード</h2>${bad.map(i => `<button class="gen" data-c="${i}"><div>${byId[i].q}</div></button>`).join('')}` : ''}
-<div style="margin-top:28px">${more.length ? `<button class="main" id="more">続けて解く（残り${more.length}枚）</button>` : '<p>今日のぶんは全部終わりました。</p>'}</div><div class="row"><button id="hm">ホームに戻る</button></div></main>`;
-  if (more.length) $('more').onclick = () => start(more.slice(0, state.settings.chunk), 'day');
+<div style="margin-top:28px">${more ? '<button class="main" id="more">続けて解く</button>' : ''}</div><div class="row"><button id="hm">ホームに戻る</button></div></main>`;
+  if (more) { const { f, mode } = ses; $('more').onclick = () => begin(f, mode); }
   $('hm').onclick = () => { ses = null; go('home'); };
   app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
 }
@@ -161,9 +163,8 @@ function rec() {
 
 function set() {
   const s = state.settings, c = S.cfg(), th = localStorage.getItem('sc.theme') || '';
-  $('set').innerHTML = `${top('設定')}<main class="in"><h2>試験日と枚数</h2>
+  $('set').innerHTML = `${top('設定')}<main class="in"><h2>試験日</h2>
 <label for="ea">科目Aの日</label><input type="date" id="ea" value="${esc(s.examA)}"><label for="eb">科目Bの日</label><input type="date" id="eb" value="${esc(s.examB)}">
-<label for="pd">1日の新規の枚数</label><input type="number" id="pd" min="0" max="100" inputmode="numeric" value="${esc(s.perDay)}">
 <h2>画面の明るさ</h2><div class="seg">${[['', '端末に合わせる'], ['light', '明るい'], ['dark', '暗い']].map(([k, x]) => `<button data-th="${k}" aria-pressed="${th === k}">${x}</button>`).join('')}</div>
 <h2>記録の同期</h2><p id="sync">${syncText()}</p>
 <label for="rp">記録用リポジトリ（非公開）</label><input id="rp" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ユーザー名/sc-cards-log" value="${esc(c.repo || '')}">
@@ -173,8 +174,8 @@ function set() {
 <h2>記録の書き出しと読み込み</h2><p>同期を使わないときの控えです。</p><div class="row"><button id="dl">書き出す</button><button id="ul">読み込む</button></div><input type="file" id="uf" accept=".jsonl,.txt,.json" hidden>
 <p class="src" style="margin-top:30px">カード${CARDS.length}枚<span id="ver"></span></p></main>`;
   bindTop();
-  const sv = (id, n, f = x => x) => $(id).onchange = () => { const v = f($(id).value); if (v === null || v === '') return; if (save({ k: 's', n, v })) note('保存しました。'); };
-  sv('ea', 'examA'); sv('eb', 'examB'); sv('pd', 'perDay', x => x === '' ? null : Math.min(100, Math.max(0, Math.round(+x))));
+  const sv = (id, n) => $(id).onchange = () => { const v = $(id).value; if (!v) return; if (save({ k: 's', n, v })) note('保存しました。'); };
+  sv('ea', 'examA'); sv('eb', 'examB');
   app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('sc.theme', b.dataset.th); theme(); draw(); });
   $('ss').onclick = async () => {
     const repo = $('rp').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token = $('tk').value.trim() || c.token;
