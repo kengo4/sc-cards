@@ -1,5 +1,5 @@
 // tools/build.mjs が作るファイル。直接書き換えない
-const VER = 'v-39b31a5c', FILES = ["index.html","style.css","app.js","core.js","sync.js","art.js","manifest.webmanifest","cards/auth.js","cards/crypto.js","cards/db.js","cards/dev.js","cards/genres.js","cards/index.js","cards/log.js","cards/mail.js","cards/malware.js","cards/mgmt.js","cards/net.js","cards/tls.js","cards/web.js","cards/wifi.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-mask.png"];
+const VER = 'v-672159ce', FILES = ["index.html","style.css","app.js","core.js","sync.js","art.js","manifest.webmanifest","cards/auth.js","cards/crypto.js","cards/db.js","cards/dev.js","cards/genres.js","cards/index.js","cards/log.js","cards/mail.js","cards/malware.js","cards/mgmt.js","cards/net.js","cards/tls.js","cards/web.js","cards/wifi.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-mask.png"];
 const PRE = 'sc-cards ';
 // GitHub Pagesは10分間キャッシュさせるので、必ず取り直す
 self.addEventListener('install', e => e.waitUntil(caches.open(PRE + VER).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

@@ -20,7 +20,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/app/`, br = await chromium.launch();
   const errs = [], mk = async (o = {}) => { const c = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...o }); await c.route('https://api.github.com/**', mock); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load|ERR_/.test(m.text()) && errs.push(m.text())); await p.goto(url); await p.waitForSelector('#start'); return [c, p]; };
   const txt = (p, s) => p.locator(s).first().innerText(), click = (p, s) => p.locator(s).first().click();
-  const answer = async (p, r) => { await click(p, '#show'); await click(p, `[data-r="${r}"]`); if (await p.locator('#nx').count()) await click(p, '#nx'); };
+  const answer = async (p, r) => { await click(p, '#show'); await click(p, `[data-r="${r}"]`); };
 
   const [c1, p] = await mk();
   ok('最初は全部未着手', /未着手 30/.test(await txt(p, '.key'))); ok('新規10枚', /新規10枚/.test(await txt(p, 'h1')));
@@ -43,9 +43,10 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   if (part === 'layout') return done();
   await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' });
 
-  // 回答、取り消し、忘れたの出直し、2枚並べ
+  // 回答、取り消し、忘れたの出直し
   await click(p, '#start'); const q1 = await txt(p, 'h1'); await click(p, '#show'); ok('間隔の表示', /今日中/.test(await txt(p, '[data-r="1"]')) && /明日/.test(await txt(p, '[data-r="2"]')) && /3日後/.test(await txt(p, '[data-r="3"]')) && /7日後/.test(await txt(p, '[data-r="4"]')));
-  await click(p, '[data-r="1"]'); ok('取り違えやすい2枚を並べる', await p.locator('.vs').count() === 2); await click(p, '#nx'); ok('忘れたは今回の中で出直す', /残り10枚/.test(await txt(p, 'header')));
+  await click(p, '.vs summary'); ok('取り違えやすいカードを解説の中で見る', /使い回さない/.test(await txt(p, '.vs')));
+  await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたは今回の中で出直す', /残り10枚/.test(await txt(p, 'header')));
   await click(p, '#undo'); ok('1つ戻す', await txt(p, 'h1') === q1 && /未着手/.test(await txt(p, 'header'))); await click(p, '[data-r="3"]'); for (const r of [4, 2, 3, 3, 3, 4, 3, 3, 3]) await answer(p, r);
   await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
   ok('色ごとの数', /未着手 20[\s\S]*忘れた 0[\s\S]*あやふや 1[\s\S]*思い出せた 7[\s\S]*即答できた 2/.test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));

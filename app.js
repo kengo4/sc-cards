@@ -42,7 +42,7 @@ addEventListener('popstate', () => { view = 'home'; draw(); scrollTo(0, 0); doSy
 const top = t => `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${t}</span><span></span></div></div></header>`;
 const bindTop = () => { $('bk').onclick = () => go('home'); };
 
-function draw() { app.innerHTML = `<div id="${view}"></div>`; ({ home, card, vs, end, rec, set })[view](); }
+function draw() { app.innerHTML = `<div id="${view}"></div>`; ({ home, card, end, rec, set })[view](); }
 
 function home() {
   const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), s = state.settings;
@@ -110,6 +110,7 @@ function reveal(c, st, t, quiet) {
 <h2>ことばの意味</h2><dl>${c.terms.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <h2>具体例：${c.scent}</h2>${c.scent2 ? `<p>${c.scent2}</p>` : ''}<p>場面を選ぶと、結果が変わります。</p><div class="cases">${c.scene.map((s, i) => `<button data-s="${i}">${s.n}</button>`).join('')}</div><div id="sc" aria-live="polite"></div>
 ${c.cmp ? `<h2>違いを並べる</h2>${table(c.cmp)}` : ''}
+${byId[c.pair] ? `<details class="vs"><summary>取り違えやすいカードも見る</summary><p><b>${byId[c.pair].q}</b></p>${ansHtml(byId[c.pair])}</details>` : ''}
 <h2>試験ではこう問われる</h2>${c.exam.map(e => `<div class="q"><small>科目${e.k}　${e.src}</small><p>${e.body}</p><details><summary>${e.tip[0]}</summary><p>${e.tip[1]}</p></details></div>`).join('')}
 <h2>覚え方</h2><p class="hook">${c.hook}</p><p>${c.hookwhy}</p>
 <p class="src">根拠：${c.ref}</p>
@@ -129,17 +130,11 @@ function rate(c, r) {
   ses.hist.push({ c: c.id, key: keyOf(ev), list: [...ses.list], up: r > old ? 1 : 0 }); ses.n++; if (r > old) ses.up++;
   ses.list.shift(); if (r === 1) ses.list.splice(Math.min(5, ses.list.length), 0, c.id);
   if (ses.mode === 'weak' && Date.now() - ses.t0 >= 3e5) ses.list = [];
-  if (r <= 2 && c.pair && byId[c.pair]) { ses.pair = [c.id, c.pair]; return go2('vs'); }
   next();
 }
 const go2 = v => { view = v; draw(); scrollTo(0, 0); };
 const next = () => ses.list.length ? go2('card') : (doSync(), go2('end'));
 function undo() { const h = ses.hist.pop(); if (!h || !save({ k: 'x', o: h.key })) return; ses.list = h.list; ses.n--; ses.up -= h.up; ses.open = true; go2('card'); note('1つ前の回答を取り消しました。'); }
-// 忘れた・あやふやのとき、混同しやすいカードと並べる
-function vs() {
-  $('vs').innerHTML = `<main class="in"><h1>取り違えやすい2枚を並べる</h1>${ses.pair.map(i => `<div class="vs"><h2>${byId[i].q}</h2>${ansHtml(byId[i])}</div>`).join('')}<button class="main" id="nx">次へ</button></main>`;
-  $('nx').onclick = next;
-}
 function end() {
   if (!ses) return go('home');
   const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), more = [...q.due, ...q.fresh], bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
