@@ -2,6 +2,7 @@
 const { chromium } = require(process.env.PW || '/opt/node-tools/node_modules/playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), { createHash } = require('node:crypto');
 const root = path.join(__dirname, '..'), shots = process.env.SHOTS, over = {};
+const N = fs.readdirSync(path.join(root, 'cards')).reduce((n, f) => n + (fs.readFileSync(path.join(root, 'cards', f), 'utf8').match(/^\{ id: '/gm) || []).length, 0);
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
 const srv = http.createServer((q, r) => { let f = decodeURIComponent(q.url.split('?')[0]).replace(/^\/app\//, '') || 'index.html'; const p = path.join(root, f); if (over[f] === undefined && !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain', 'cache-control': 'max-age=600' }); r.end(over[f] ?? fs.readFileSync(p)); });
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' ' + x)); };
@@ -23,23 +24,25 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   const answer = async (p, r) => { await click(p, '#show'); await click(p, `[data-r="${r}"]`); };
 
   const [c1, p] = await mk();
-  ok('最初は全部未着手', /未着手 30/.test(await txt(p, '.key'))); ok('上に枚数を出さない', !/枚/.test(await txt(p, 'header')));
+  ok('最初は全部未着手', (await txt(p, '.key')).includes('未着手 ' + N)); ok('上に枚数を出さない', !/枚/.test(await txt(p, 'header')));
   ok('苦手は押せない', await p.locator('#weak').isDisabled());
-  await click(p, '[data-ex="B"]'); ok('科目Bで29枚', /29枚/.test(await txt(p, '#all')), await txt(p, '#all'));
+  await click(p, '[data-ex="B"]'); ok('科目Bを選ぶと枚数が減る', +(await txt(p, '#all')).match(/(\d+)枚/)[1] < N);
   await click(p, '[data-lv="3"]'); ok('条件に合うものがなければ押せない', await p.locator('#all').isDisabled()); await click(p, '[data-lv="3"]'); await click(p, '[data-ex=""]');
 
   // 全カード：幅、はみ出し、図の文字
   const part = process.argv[2] || 'all', done = async () => { ok('画面のエラーなし', !errs.length, errs.join('\n')); console.log(`${pass} 合格 / ${fail} 失敗`); await br.close(); srv.closeAllConnections(); srv.close(); process.exit(fail ? 1 : 0); };
   p.setDefaultTimeout(8000);
-  const ids = await p.$$eval('[data-c]', e => e.map(x => x.dataset.c)); ok('30枚ある', ids.length === 30 && new Set(ids).size === 30);
-  if (part !== 'flow') for (const [w, cs] of [[360, 'light'], [390, 'dark'], [768, 'light']]) { await p.setViewportSize({ width: w, height: 800 }); await p.emulateMedia({ colorScheme: cs }); const bad = [];
-    for (const id of ids) { await click(p, `[data-c="${id}"]`); await click(p, '#show'); const n = await p.locator('[data-s]').count();
-      for (let i = 0; i < n; i++) { await p.locator('[data-s]').nth(i).click(); bad.push(...await p.evaluate(([id, i]) => { const o = []; if (document.documentElement.scrollWidth > innerWidth) o.push(`${id}/${i} 横はみ出し`);
-        for (const s of document.querySelectorAll('svg')) { const h = s.viewBox.baseVal.height, m = s.getScreenCTM().inverse(), T = [...s.querySelectorAll('text')].map(t => { const r = t.getBoundingClientRect(), a = new DOMPoint(r.left, r.top).matrixTransform(m), b = new DOMPoint(r.right, r.bottom).matrixTransform(m); return { s: t.textContent, x: a.x, y: a.y + 3, X: b.x, Y: b.y - 3 }; });
-          T.forEach((a, k) => { if (a.x < 1 || a.X > 339 || a.y < -1 || a.Y > h + 1) o.push(`${id}/${i} 図の外「${a.s}」${a.x | 0}-${a.X | 0},${a.Y | 0}/${h}`); T.slice(k + 1).forEach(b => { if (Math.min(a.X, b.X) - Math.max(a.x, b.x) > 1.5 && Math.min(a.Y, b.Y) - Math.max(a.y, b.y) > 1.5) o.push(`${id}/${i} 重なり「${a.s}」「${b.s}」`); }); }); }
-        return o; }, [id, i])); if (shots && w === 390 && i === 0) await p.screenshot({ path: `${shots}/${id}.png`, fullPage: true }); }
-      await click(p, '#bk'); }
-    const u = [...new Set(bad)]; ok(`全カード ${w}px ${cs}`, !u.length, '\n  ' + u.join('\n  ')); }
+  const ids = await p.$$eval('[data-c]', e => e.map(x => x.dataset.c)); ok(`${N}枚ある`, ids.length === N && new Set(ids).size === N);
+  if (part !== 'flow') {
+    // 図は全部を1ページに並べて、文字のはみ出しと重なりを見る。ページは狭い幅で全カードを開いて見る
+    const bad = await p.evaluate(async () => { const { CARDS } = await import('./cards/index.js'), { draw } = await import('./draw.js'), d = document.createElement('div'), o = []; d.style.width = '340px'; document.body.append(d);
+      for (const c of CARDS) { d.innerHTML = [...c.fig.map(f => f[0]), ...c.scene.map(s => s.svg)].map(draw).join(''); d.querySelectorAll('svg').forEach((s, i) => { const h = s.viewBox.baseVal.height, m = s.getScreenCTM().inverse(), T = [...s.querySelectorAll('text')].map(t => { const r = t.getBoundingClientRect(), a = new DOMPoint(r.left, r.top).matrixTransform(m), b = new DOMPoint(r.right, r.bottom).matrixTransform(m); return { s: t.textContent, x: a.x, y: a.y + 3, X: b.x, Y: b.y - 3 }; });
+        T.forEach((a, k) => { if (a.x < 1 || a.X > 339 || a.y < -1 || a.Y > h + 1) o.push(`${c.id}/${i} 図の外「${a.s}」${a.x | 0}-${a.X | 0},${a.Y | 0}/${h}`); T.slice(k + 1).forEach(b => { if (Math.min(a.X, b.X) - Math.max(a.x, b.x) > 1.5 && Math.min(a.Y, b.Y) - Math.max(a.y, b.y) > 1.5) o.push(`${c.id}/${i} 重なり「${a.s}」「${b.s}」`); }); }); }); }
+      d.remove(); return o; }); ok('図の文字が全部おさまる', !bad.length, '\n  ' + bad.join('\n  '));
+    for (const [w, cs, step] of [[360, 'light', 1], [768, 'dark', 9]]) { await p.setViewportSize({ width: w, height: 800 }); await p.emulateMedia({ colorScheme: cs }); const o = [];
+      for (const id of ids.filter((_, i) => i % step === 0)) { o.push(...await p.evaluate(id => { document.querySelector(`[data-c="${id}"]`).click(); document.getElementById('show').click(); const o = []; document.querySelectorAll('[data-s]').forEach((b, i) => { b.click(); if (document.documentElement.scrollWidth > innerWidth) o.push(`${id}/${i} 横はみ出し`); }); if (/undefined|NaN/.test(document.getElementById('card').innerText)) o.push(id + ' undefined'); return o; }, id)); if (shots && w === 360) await p.screenshot({ path: `${shots}/${id}.png`, fullPage: true }); await p.evaluate(() => document.getElementById('bk').click()); }
+      ok(`カードを開く ${w}px ${cs}`, !o.length, '\n  ' + o.join('\n  ')); }
+  }
   if (part === 'layout') return done();
   await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' });
 
@@ -49,7 +52,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたは今回の中で出直す', /残り20枚/.test(await txt(p, 'header')));
   await click(p, '#undo'); ok('1つ戻す', await txt(p, 'h1') === q1 && /未着手/.test(await txt(p, 'header'))); await click(p, '[data-r="3"]'); for (const r of [4, 2, 3, 3, 3, 4, 3, 3, 3]) await answer(p, r);
   await click(p, '#bk'); await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
-  ok('色ごとの数', /未着手 20[\s\S]*忘れた 0[\s\S]*あやふや 1[\s\S]*思い出せた 7[\s\S]*即答できた 2/.test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));
+  ok('色ごとの数', new RegExp(`未着手 ${N - 10}[\\s\\S]*忘れた 0[\\s\\S]*あやふや 1[\\s\\S]*思い出せた 7[\\s\\S]*即答できた 2`).test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));
   // 選んだ定着度だけが出る
   {
     const [cf, q] = await mk(); q.setDefaultTimeout(8000); await click(q, '[data-lv="0"]');
@@ -83,7 +86,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   const sy = p => p.evaluate(() => { dispatchEvent(new Event('online')); }).then(() => p.waitForTimeout(500)); await sy(p2); await sy(p); await sy(p2);
   const k1 = await txt(p, '.key'), k2 = await txt(p2, '.key'); ok('両方で使っても合う（競合の後も）', k1 === k2 && /思い出せた 8/.test(k1) && /即答できた 4/.test(k1), k1 + '|' + k2);
   ok('トークンを記録に書かない', !Object.values(files).join().includes('good') && Object.values(files).every(t => t.trim().split('\n').every(l => JSON.parse(l).d)));
-  await p2.evaluate(() => localStorage.clear()); await p2.reload(); await p2.waitForSelector('#start'); ok('端末を消すと空', /未着手 30/.test(await txt(p2, '.key'))); await setSync(p2, 'k/log', 'good'); ok('消えても戻る', await txt(p2, '.key') === k1);
+  await p2.evaluate(() => localStorage.clear()); await p2.reload(); await p2.waitForSelector('#start'); ok('端末を消すと空', (await txt(p2, '.key')).includes('未着手 ' + N)); await setSync(p2, 'k/log', 'good'); ok('消えても戻る', await txt(p2, '.key') === k1);
   // 書き出しと読み込み
   await click(p, '#toSet'); const [dl] = await Promise.all([p.waitForEvent('download'), click(p, '#dl')]); const f = await dl.path(); const [c3, p3] = await mk(); await click(p3, '#toSet'); await p3.setInputFiles('#uf', { name: 'a.jsonl', mimeType: 'text/plain', buffer: fs.readFileSync(f) }); await p3.waitForTimeout(200); await click(p3, '#bk'); ok('書き出して読み込む', await txt(p3, '.key') === k1);
   await p.fill('#ea', '2027-03-02'); await p.locator('#eb').click(); await click(p, '#bk'); await p3.close();

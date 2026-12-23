@@ -75,7 +75,7 @@ export function queue(cards, state, today) {
 }
 
 export function pick(cards, state, { ex = '', lv = [], g = '' } = {}) {
-  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g || c.g === g) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
+  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g || (g === 'r8' ? !!c.r8 : c.g === g)) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
 }
 
 export function counts(cards, state) { const a = [0, 0, 0, 0, 0]; for (const c of cards) a[state.cards[c.id]?.lv ?? 0]++; return a; }

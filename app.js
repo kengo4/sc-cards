@@ -1,6 +1,7 @@
 import { CARDS, GENRES } from './cards/index.js';
 import { LV, dayOf, dayNum, dayDate, keyOf, replay, queue, pick, counts, stats } from './core.js';
 import * as S from './sync.js';
+import { draw as pic } from './draw.js';
 
 const $ = i => document.getElementById(i), app = $('app'), byId = Object.fromEntries(CARDS.map(c => [c.id, c])), gname = Object.fromEntries(GENRES);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -58,7 +59,7 @@ function home() {
 <div class="seg">${[['', 'すべて'], ['A', '科目A'], ['B', '科目B']].map(([k, x]) => `<button data-ex="${k}" aria-pressed="${ex === k}">${x}</button>`).join('')}</div>
 <div class="lv">${LV.map((x, i) => `<button data-lv="${i}" aria-pressed="${lv.has(i)}"><i style="background:${col(i)}"></i>${x}</button>`).join('')}</div>
 <button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button>
-${GENRES.map(([g, name]) => { const cs = CARDS.filter(c => c.g === g && (!ex || c.ex.includes(ex))); if (!cs.length) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g }).length; return `<button class="gen" data-g="${g}" ${h ? '' : 'disabled'}><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / cs.length * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}
+${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, name]) => { const cs = pick(CARDS, state, { ex, g }); if (!cs.length) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g }).length; return `<button class="gen" data-g="${g}" ${h ? '' : 'disabled'}><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / cs.length * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}
 <p class="sync" id="sync">${syncText()}</p></main>`;
   $('start').onclick = () => begin(f, 'day');
   $('weak').onclick = () => begin(wf, 'weak');
@@ -107,16 +108,17 @@ function reveal(c, st, t, quiet) {
   $('show').hidden = true; if (c.order) c.done();
   const b = $('back'), fl = state.flags[c.id]; b.hidden = false;
   b.innerHTML = `${ansHtml(c)}<p class="why"><b>なぜ：</b>${c.why}</p>
-<h2>${c.figt}</h2><div class="figs">${c.fig.map(([s, cap]) => `<figure>${s}<figcaption>${cap}</figcaption></figure>`).join('')}</div>
+<h2>${c.figt}</h2><div class="figs">${c.fig.map(([s, cap]) => `<figure>${pic(s)}${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`).join('')}</div>
 <h2>ことばの意味</h2><dl>${c.terms.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <h2>具体例：${c.scent}</h2>${c.scent2 ? `<p>${c.scent2}</p>` : ''}<p>場面を選ぶと、結果が変わります。</p><div class="cases">${c.scene.map((s, i) => `<button data-s="${i}">${s.n}</button>`).join('')}</div><div id="sc" aria-live="polite"></div>
 ${c.cmp ? `<h2>違いを並べる</h2>${table(c.cmp)}` : ''}
 ${byId[c.pair] ? `<details class="vs"><summary>取り違えやすいカードも見る</summary><p><b>${byId[c.pair].q}</b></p>${ansHtml(byId[c.pair])}</details>` : ''}
+${c.r8 ? `<h2>令和8年度後期で出そうな理由（予想）</h2><p>${c.r8}</p><p class="src">予想はこのアプリを作ったClaudeによるものです。IPAの発表ではありません。</p>` : ''}
 <h2>試験ではこう問われる</h2>${c.exam.map(e => `<div class="q"><small>科目${e.k}　${e.src}</small><p>${e.body}</p><details><summary>${e.tip[0]}</summary><p>${e.tip[1]}</p></details></div>`).join('')}
 <h2>覚え方</h2><p class="hook">${c.hook}</p><p>${c.hookwhy}</p>
 <p class="src">根拠：${c.ref}</p>
 <details id="fd"><summary class="${fl ? 'flagged' : ''}">${fl ? '要確認の印が付いています' : 'このカードにおかしい所がある'}</summary><label for="fn">気になった所（書かなくてもよい）</label><textarea id="fn">${esc(fl?.note || '')}</textarea><div class="row"><button id="fy">${fl ? '書き直す' : '要確認の印を付ける'}</button>${fl ? '<button id="fx">印を外す</button>' : ''}</div></details>`;
-  const scene = i => { const s = c.scene[i]; b.querySelectorAll('[data-s]').forEach((x, j) => x.setAttribute('aria-pressed', i === j)); $('sc').innerHTML = `<div class="scene">${s.svg}</div><div class="res">${s.res.map(([n, o, x]) => `<div class="${['n', 'y', 'm'][o]}"><b>${['×', '○', '・'][o]} ${n}</b>${x}</div>`).join('')}</div>`; };
+  const scene = i => { const s = c.scene[i]; b.querySelectorAll('[data-s]').forEach((x, j) => x.setAttribute('aria-pressed', i === j)); $('sc').innerHTML = `<div class="scene">${pic(s.svg)}</div><div class="res">${s.res.map(([n, o, x]) => `<div class="${['n', 'y', 'm'][o]}"><b>${['×', '○', '・'][o]} ${n}</b>${x}</div>`).join('')}</div>`; };
   b.querySelectorAll('[data-s]').forEach((x, i) => x.onclick = () => scene(i)); scene(0);
   $('fy').onclick = () => { if (save({ k: 'f', c: c.id, v: 1, n: $('fn').value.trim() })) { $('fd').open = false; note('要確認の印を付けました。記録の画面で一覧を見られます。'); } };
   if ($('fx')) $('fx').onclick = () => { if (save({ k: 'f', c: c.id, v: 0 })) { $('fd').open = false; note('印を外しました。'); } };
