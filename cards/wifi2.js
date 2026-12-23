@@ -147,6 +147,6 @@ export default [
     ['更新済み', 'evil 攻撃者 >x: phone スマホ', '安全', 1, '穴がふさがっている'],
     ['更新が出ない機器', 'evil 攻撃者 >x: pc Bluetooth切', '安全', 1, '使わない機能は切っておく']],
   terms: [['Bluetooth', '近い距離の機器をつなぐ無線。2.4GHz帯を使う'], ['ペアリング', '2つの機器を、互いに登録すること'], ['NFC', '数cmの距離で使う無線。交通系ICカードなど']],
-  exam: [['A', 'R1a19', 'BlueBorneの説明を選ぶ問題です。', '見分け方', '「Bluetoothを悪用」「複数の脆弱性の呼称」が正解です。青い画面、Blue Team、ブルーレイは、「Blue」に似せた誤りです。']],
-  hook: 'Blue（tooth）でborne（運ばれる）攻撃。', hookwhy: 'airborne（空気感染）になぞらえた名前です。', ref: '{R1a19}、Red Hat「Blueborne CVE-2017-1000251」' },
+  exam: [['A', 'R1a10', 'BlueBorneの説明を選ぶ問題です。', '見分け方', '「Bluetoothを悪用」「複数の脆弱性の呼称」が正解です。青い画面、Blue Team、ブルーレイは、「Blue」に似せた誤りです。']],
+  hook: 'Blue（tooth）でborne（運ばれる）攻撃。', hookwhy: 'airborne（空気感染）になぞらえた名前です。', ref: '{R1a10}、Red Hat「Blueborne CVE-2017-1000251」' },
 ];
