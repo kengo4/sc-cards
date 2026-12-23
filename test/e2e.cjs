@@ -65,6 +65,16 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     }
     await click(q, '[data-lv="0"]'); await click(q, '[data-lv="1"]'); await click(q, '#start'); let bad = 0; for (let i = 0; i < 8; i++) { if (!/忘れた/.test(await txt(q, 'header'))) bad++; await answer(q, i % 2 ? 1 : 3); } ok('忘れたを選ぶと忘れただけ', !bad, bad); await cf.close();
   }
+  // 出題の順番
+  {
+    const [co, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), h1 = () => txt(q, 'h1');
+    const run = async (n, r) => { const o = []; for (let i = 0; i < n; i++) { o.push(await h1()); await answer(q, r); } return o; };
+    await q.selectOption('#ord', 'imp'); await click(q, '#start'); ok('重要度の高い順', /重要度 高/.test(await head())); const a = await run(20, 3); await click(q, '#more'); const b = await run(20, 3); ok('続けて解くと、前の20枚は出ない', new Set([...a, ...b]).size === 40, new Set([...a, ...b]).size); await click(q, '#hm');
+    await click(q, '[data-c="web-sqli"]'); await answer(q, 1); await answer(q, 1); await answer(q, 3); await click(q, '#hm'); await click(q, '[data-c="tls-sni"]'); await answer(q, 2); await click(q, '#hm');
+    await q.selectOption('#ord', 'miss'); await click(q, '#all'); ok('間違えた回数が多い順', /間違い2回/.test(await head())); await answer(q, 3); ok('次に多いカード', /間違い1回/.test(await head()), await head()); await click(q, '#bk'); await click(q, '#hm');
+    await q.reload(); await q.waitForSelector('#start'); ok('選んだ順番を覚えている', await q.locator('#ord').inputValue() === 'miss');
+    await q.selectOption('#ord', 'genre'); await click(q, '#all'); ok('ジャンル順は認証から', /認証/.test(await head())); await co.close();
+  }
  await click(p, '#weak'); ok('苦手だけ', /あやふや/.test(await txt(p, 'header'))); await p.goBack(); ok('戻るボタンでホーム', await p.locator('#start').count() === 1);
 
   // 並べ替えカード

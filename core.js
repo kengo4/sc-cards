@@ -74,6 +74,23 @@ export function queue(cards, state, today) {
   return out.concat(later.map(x => x[0]));
 }
 
+// 選べる出題順
+export const ORDERS = [['auto', 'おまかせ（忘れかけを優先）'], ['mix', 'シャッフル'], ['imp', '重要度の高い順'], ['miss', '間違えた回数が多い順'], ['old', 'しばらく解いていない順'], ['genre', 'ジャンル順']];
+// 間違えた回数。「忘れた」と「あやふや」を数える
+export const misses = state => { const m = {}; for (const a of state.answers) if (a.r <= 2) m[a.c] = (m[a.c] || 0) + 1; return m; };
+export const mix = (a, rnd = Math.random) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// 同じ順位のカードは、解いていないもの、前に解いたのが古いものの順。それも同じなら毎回ばらばらにする
+export function arrange(cards, state, today, order = 'auto', rnd) {
+  if (order === 'genre') { const gs = [...new Set(cards.map(c => c.g))]; return gs.flatMap(g => cards.filter(c => c.g === g)); }
+  const l = mix(cards, rnd), last = {}, m = misses(state), t = c => last[c.id] ?? 0;
+  for (const a of state.answers) last[a.c] = a.t;
+  if (order === 'mix') return l;
+  if (order === 'imp') return l.sort((a, b) => a.p - b.p || t(a) - t(b));
+  if (order === 'miss') return l.sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0) || t(a) - t(b));
+  if (order === 'old') return l.sort((a, b) => (t(a) || Infinity) === (t(b) || Infinity) ? 0 : (t(a) || Infinity) - (t(b) || Infinity));
+  return queue(cards, state, today);
+}
+
 export function pick(cards, state, { ex = '', lv = [], g = '' } = {}) {
   return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g || (g === 'r8' ? !!c.r8 : c.g === g)) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
 }

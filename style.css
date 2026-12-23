@@ -16,7 +16,7 @@ p{margin:0 0 12px}
 button,input,textarea,select{font:inherit;font-weight:700;font-size:16px;line-height:1.35}
 button{min-height:48px;border-radius:8px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;padding:8px 12px;touch-action:manipulation}
 button:disabled{opacity:.45;cursor:default}
-:is(button,summary,input,textarea,a):focus-visible{outline:3px solid var(--s3);outline-offset:2px}
+:is(button,summary,input,textarea,select,a):focus-visible{outline:3px solid var(--s3);outline-offset:2px}
 .main{display:block;width:100%;background:var(--ink);color:var(--bg);min-height:58px;font-size:18px}
 #show{margin:24px 0}
 .ans{display:grid;gap:14px;margin:22px 0;scroll-margin-top:calc(14px + env(safe-area-inset-top))}
@@ -67,7 +67,7 @@ details{margin:2px 0 8px}summary{cursor:pointer;font-weight:700;min-height:44px;
 .chart svg text{font-size:12px;fill:var(--sub)}
 .mark{display:grid;grid-template-columns:5em 1fr;gap:4px 12px;font-size:15px}.mark b{font-weight:800}
 label{display:block;font-weight:700;margin:16px 0 4px}
-input,textarea{width:100%;min-height:48px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:500}
+input,textarea,select{width:100%;min-height:48px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:500}
 textarea{min-height:90px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .vs{margin-top:20px}

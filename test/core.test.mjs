@@ -21,3 +21,12 @@ const days = l => l.map(d => ({ day: d }));
 test('連続日数', () => { assert.equal(C.streak([], 10), 0); assert.equal(C.streak(days([8, 9, 10]), 10), 3); assert.equal(C.streak(days([8, 9]), 10), 2); assert.equal(C.streak(days([1, 2, 3, 4, 5, 6, 8, 9]), 9), 8); assert.equal(C.streak(days([1, 2, 4, 5, 7]), 7), 3); assert.equal(C.streak(days([7]), 9), 1); assert.equal(C.streak(days([6]), 9), 0); assert.equal(C.streak(days([4, 5, 6]), 9), 0); });
 test('消したカードの記録があっても壊れない', () => { const s = C.replay([R('old', 3, at(D))]); const t = C.stats([card('1')], s, D); assert.equal(t.seen, 0); assert.equal(t.total, 1); });
 test('正答率は思い出せた以上', () => assert.equal(C.stats([card('1')], C.replay([R('1', 1, at(D)), R('1', 2, at(D, 13)), R('1', 3, at(D, 14)), R('1', 4, at(D, 15))]), D).rate, 50));
+
+const seq = (cs, ev, o, rnd = () => .5) => C.arrange(cs, C.replay(ev), D, o, rnd).map(c => c.id);
+const five = [card('a', 'AB', 2), card('b', 'AB', 1), card('c', 'AB', 3, 'y'), card('d', 'AB', 1), card('e', 'AB', 2)];
+test('重要度の高い順。同じ重要度では、解いていないもの、古いものが先', () => assert.deepEqual(seq(five, [R('b', 4, at(D)), R('a', 1, at(D, 14)), R('e', 1, at(D, 13))], 'imp'), ['d', 'b', 'e', 'a', 'c']));
+test('間違えた回数は「忘れた」と「あやふや」で数え、取り消した分は入れない', () => { const x = R('b', 1, at(D, 15)); const ev = [R('a', 1, at(D)), R('a', 2, at(D, 13)), R('e', 2, at(D, 14)), x, { k: 'x', o: C.keyOf(x), t: at(D, 16), d: 'a' }, R('d', 4, at(D, 17))]; assert.deepEqual(C.misses(C.replay(ev)), { a: 2, e: 1 }); assert.deepEqual(seq(five, ev, 'miss').slice(0, 2), ['a', 'e']); assert.equal(seq(five, ev, 'miss').at(-1), 'd'); });
+test('しばらく解いていない順。未着手は後ろ', () => assert.deepEqual(seq(five, [R('b', 4, at(D)), R('a', 1, at(D - 2)), R('e', 1, at(D - 1))], 'old').slice(0, 3), ['a', 'e', 'b']));
+test('ジャンル順は、同じジャンルをまとめる', () => assert.deepEqual(seq(five, [], 'genre'), ['a', 'b', 'd', 'e', 'c']));
+test('どの順番でも、全部のカードが1回ずつ出る', () => { for (const [o] of C.ORDERS) assert.deepEqual(seq(five, [R('a', 1, at(D))], o, Math.random).sort(), ['a', 'b', 'c', 'd', 'e']); });
+test('シャッフルは順番が変わる', () => { const cs = Array.from({ length: 30 }, (_, i) => card('c' + i)); assert.notDeepEqual(seq(cs, [], 'mix', Math.random), seq(cs, [], 'mix', Math.random)); });
