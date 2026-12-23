@@ -81,7 +81,7 @@ function card() {
   const c = byId[ses?.list[0]]; if (!c) return go(ses ? 'end' : 'home');
   const st = state.cards[c.id], l = st?.lv ?? 0, t = today(), root = $('card');
   root.style.setProperty('--st', `var(--s${l})`); root.style.setProperty('--stx', l === 2 ? '#1b2150' : '#fff');
-  root.innerHTML = `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${gname[c.g]}・${kindOf(c)}</span>${ses.hist.length ? '<button id="undo">1つ戻す</button>' : `<span>残り${ses.list.length}枚</span>`}</div>
+  root.innerHTML = `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${gname[c.g]}・<nobr>${kindOf(c)}</nobr></span>${ses.hist.length ? '<button id="undo">1つ戻す</button>' : `<span>残り${ses.list.length}枚</span>`}</div>
 <p style="margin:10px 0 0;font-size:14px;font-weight:700">${LV[l]}${ses.hist.length ? `・残り${ses.list.length}枚` : ''}</p><h1>${c.q}</h1></div></header>
 <main class="in">${c.order ? '<ol class="ord" id="ord"></ol>' : ''}<button class="main" id="show">答えを見る</button><div class="back" id="back" hidden></div></main>`;
   $('bk').onclick = () => ses.n ? go('end') : go('home');
