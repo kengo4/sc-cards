@@ -67,7 +67,7 @@ details{margin:2px 0 8px}summary{cursor:pointer;font-weight:700;min-height:44px;
 .chart svg text{font-size:12px;fill:var(--sub)}
 .mark{display:grid;grid-template-columns:5em 1fr;gap:4px 12px;font-size:15px}.mark b{font-weight:800}
 label{display:block;font-weight:700;margin:16px 0 4px}
-input,textarea,select{width:100%;min-height:48px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:500}
+select{margin-bottom:14px}input,textarea,select{width:100%;min-height:48px;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:500}
 textarea{min-height:90px}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .vs{margin-top:20px}
