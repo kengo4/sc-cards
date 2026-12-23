@@ -1,0 +1,220 @@
+import { CARDS, GENRES } from './cards/index.js';
+import { LV, dayOf, dayNum, dayDate, keyOf, step, replay, dueOf, queue, pick, counts, stats } from './core.js';
+import * as S from './sync.js';
+
+const $ = i => document.getElementById(i), app = $('app'), byId = Object.fromEntries(CARDS.map(c => [c.id, c])), gname = Object.fromEntries(GENRES);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const col = i => i ? `var(--s${i})` : 'var(--g0)';
+const today = () => dayOf(Date.now());
+const md = n => { const d = dayDate(n); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+const kindOf = c => c.ex === 'AB' ? '科目A・B' : '科目' + c.ex;
+let state, view = 'home', ses = null, ex = '', lv = new Set(), flash = '';
+const refresh = () => { state = replay(S.all()); };
+refresh();
+
+// 上に出す知らせ。押すボタンを1つ付けられる
+let noteT;
+function note(text, btn, fn, keep) {
+  clearTimeout(noteT); const n = $('note'); n.hidden = false; n.innerHTML = `<span>${esc(text)}</span><button>${esc(btn || '閉じる')}</button>`;
+  n.querySelector('button').onclick = () => { n.hidden = true; fn?.(); };
+  if (!keep) noteT = setTimeout(() => { n.hidden = true; }, 5000);
+}
+function save(e) {
+  try { const ev = S.add(e); refresh(); later(); return ev; } catch { note('端末の空き容量が足りず、記録を保存できませんでした。', '設定を開く', () => go('set'), 1); return null; }
+}
+
+// 同期。答えるたびに送らず、少し待ってまとめる
+let syncT, syncMsg = '';
+const later = () => { clearTimeout(syncT); syncT = setTimeout(doSync, 15000); };
+async function doSync() {
+  clearTimeout(syncT); if (!S.cfg().token) return;
+  try { const ch = await S.sync(); syncMsg = ''; if (ch) { refresh(); if (view === 'home' || view === 'rec') draw(); } } catch (e) { syncMsg = S.why(e); }
+  const el = $('sync'); if (el) el.innerHTML = syncText();
+}
+const syncText = () => {
+  if (!S.cfg().token) return `記録はこの端末に${S.pending() ? '保存しています' : '保存します'}。ほかの端末と合わせるには、設定で同期を入れてください。`;
+  const at = +localStorage.getItem('sc.synced');
+  return (syncMsg ? esc(syncMsg) + '。' : '') + (S.pending() ? 'まだ送っていない記録があります。' : '記録は同期済みです。') + (at ? `最後の同期：${new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '');
+};
+
+function go(v) { view = v; if (v !== 'home') { if (location.hash !== '#' + v) history.pushState(null, '', '#' + v); } else if (location.hash) history.replaceState(null, '', location.pathname); draw(); scrollTo(0, 0); }
+addEventListener('popstate', () => { view = 'home'; draw(); scrollTo(0, 0); doSync(); });
+const top = t => `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${t}</span><span></span></div></div></header>`;
+const bindTop = () => { $('bk').onclick = () => go('home'); };
+
+function draw() { app.innerHTML = `<div id="${view}"></div>`; ({ home, card, vs, end, rec, set })[view](); }
+
+function home() {
+  const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), s = state.settings;
+  const [nm, d] = t <= dayNum(s.examA) ? ['科目A', dayNum(s.examA)] : ['科目B', dayNum(s.examB)];
+  const n = q.due.length + q.fresh.length, weak = pick(CARDS, state, { lv: [1, 2] }).length, sum = counts(CARDS, state);
+  const f = { ex, lv: [...lv] }, hit = pick(CARDS, state, f);
+  $('home').innerHTML = `<header><div class="in"><div class="top"><span>${d >= t ? `${nm}（${md(d)}）まで${d - t}日` : '試験おつかれさまでした'}</span><span><button id="toRec">記録</button><button id="toSet">設定</button></span></div>
+<h1>${n ? `今日は${[q.due.length && `復習${q.due.length}枚`, q.fresh.length && `新規${q.fresh.length}枚`].filter(Boolean).join('＋')}` : '今日のぶんは終わりです'}</h1>
+<div class="go"><button id="start" ${n ? '' : 'disabled'}>はじめる</button><button id="weak" ${weak ? '' : 'disabled'}>苦手だけ5分</button></div></div></header>
+<main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率'], [st.left ? `${st.lapDay - t}日` : '達成', '1周まで']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+<h2>${CARDS.length}枚の定着度</h2><div class="map" style="--n:${CARDS.length <= 60 ? 10 : 25}">${GENRES.flatMap(([g]) => CARDS.filter(c => c.g === g)).map(c => { const l = state.cards[c.id]?.lv ?? 0; return `<button data-c="${c.id}" style="background:${col(l)}" aria-label="${esc(c.q)}（${LV[l]}）"></button>`; }).join('')}</div>
+<div class="key">${LV.map((x, i) => `<span><i style="background:${col(i)}"></i>${x} ${sum[i]}</span>`).join('')}</div>
+<h2>選んで解く</h2><p>科目と定着度で絞れます。定着度は複数選べます。ジャンルを押すと、そのジャンルだけ解きます。</p>
+<div class="seg">${[['', 'すべて'], ['A', '科目A'], ['B', '科目B']].map(([k, x]) => `<button data-ex="${k}" aria-pressed="${ex === k}">${x}</button>`).join('')}</div>
+<div class="lv">${LV.map((x, i) => `<button data-lv="${i}" aria-pressed="${lv.has(i)}"><i style="background:${col(i)}"></i>${x}</button>`).join('')}</div>
+<button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button>
+${GENRES.map(([g, name]) => { const cs = CARDS.filter(c => c.g === g && (!ex || c.ex.includes(ex))); if (!cs.length) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g }).length; return `<button class="gen" data-g="${g}" ${h ? '' : 'disabled'}><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / cs.length * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}
+<p class="sync" id="sync">${syncText()}</p></main>`;
+  $('start').onclick = () => start([...q.due, ...q.fresh].slice(0, s.chunk), 'day');
+  $('weak').onclick = () => start(mix(pick(CARDS, state, { lv: [1, 2] })).sort((a, b) => state.cards[a.id].lv - state.cards[b.id].lv), 'weak');
+  $('toRec').onclick = () => go('rec'); $('toSet').onclick = () => go('set');
+  $('all').onclick = () => start(mix(hit), 'pick');
+  const keep = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); const y = scrollY; draw(); scrollTo(0, y); });
+  keep('[data-ex]', b => { ex = b.dataset.ex; flash = `[data-ex="${ex}"]`; });
+  keep('[data-lv]', b => { const i = +b.dataset.lv; lv.has(i) ? lv.delete(i) : lv.add(i); flash = `[data-lv="${i}"]`; });
+  app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => start(mix(pick(CARDS, state, { ...f, g: b.dataset.g })), 'pick'));
+  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
+  if (flash) { app.querySelector(flash)?.focus({ preventScroll: true }); flash = ''; }
+}
+
+const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function start(cards, mode) { ses = { list: cards.map(c => c.id), mode, t0: Date.now(), n: 0, up: 0, open: false, hist: [] }; go('card'); }
+
+const ansHtml = c => `<div class="ans">${c.a.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>`;
+function card() {
+  const c = byId[ses?.list[0]]; if (!c) return go(ses ? 'end' : 'home');
+  const st = state.cards[c.id], l = st?.lv ?? 0, t = today(), root = $('card');
+  root.style.setProperty('--st', `var(--s${l})`); root.style.setProperty('--stx', l === 2 ? '#1b2150' : '#fff');
+  root.innerHTML = `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${gname[c.g]}・${kindOf(c)}</span>${ses.hist.length ? '<button id="undo">1つ戻す</button>' : `<span>残り${ses.list.length}枚</span>`}</div>
+<p style="margin:10px 0 0;font-size:14px;font-weight:700">${LV[l]}${ses.hist.length ? `・残り${ses.list.length}枚` : ''}</p><h1>${c.q}</h1></div></header>
+<main class="in">${c.order ? '<ol class="ord" id="ord"></ol>' : ''}<button class="main" id="show">答えを見る</button><div class="back" id="back" hidden></div></main>`;
+  $('bk').onclick = () => ses.n ? go('end') : go('home');
+  if ($('undo')) $('undo').onclick = undo;
+  if (c.order) order(c);
+  $('show').onclick = () => reveal(c, st, t);
+  if (ses.open) { ses.open = false; reveal(c, st, t, 1); }
+}
+// 並べ替え。押した順に番号を付け、答えを見ると正しい順と比べる
+function order(c) {
+  const items = mix(c.order), sel = [];
+  const put = () => {
+    $('ord').innerHTML = items.map((s, i) => `<li><button data-i="${i}"><b>${sel.indexOf(s) + 1 || '・'}</b><span>${s}</span></button></li>`).join('');
+    $('ord').querySelectorAll('button').forEach(b => b.onclick = () => { const s = items[b.dataset.i], k = sel.indexOf(s); k < 0 ? sel.push(s) : sel.splice(k); put(); });
+  };
+  put();
+  c.done = () => { $('ord').innerHTML = c.order.map((s, i) => { const n = sel.indexOf(s) + 1; return `<li><button disabled class="${sel.length ? n === i + 1 ? 'y' : 'n' : ''}"><b>${i + 1}</b><span>${s}${sel.length && n !== i + 1 ? `（${n ? `あなたは${n}番目` : '選んでいません'}）` : ''}</span></button></li>`; }).join(''); };
+}
+
+const table = m => `<div class="tbl"><table><thead><tr>${m.head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${m.rows.map(r => `<tr>${r.map((x, i) => i ? `<td>${x}</td>` : `<th scope="row">${x}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function reveal(c, st, t, quiet) {
+  $('show').hidden = true; if (c.order) c.done();
+  const b = $('back'), fl = state.flags[c.id]; b.hidden = false;
+  b.innerHTML = `${ansHtml(c)}<p class="why"><b>なぜ：</b>${c.why}</p>
+<h2>${c.figt}</h2><div class="figs">${c.fig.map(([s, cap]) => `<figure>${s}<figcaption>${cap}</figcaption></figure>`).join('')}</div>
+<h2>ことばの意味</h2><dl>${c.terms.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+<h2>具体例：${c.scent}</h2>${c.scent2 ? `<p>${c.scent2}</p>` : ''}<p>場面を選ぶと、結果が変わります。</p><div class="cases">${c.scene.map((s, i) => `<button data-s="${i}">${s.n}</button>`).join('')}</div><div id="sc" aria-live="polite"></div>
+${c.cmp ? `<h2>違いを並べる</h2>${table(c.cmp)}` : ''}
+<h2>試験ではこう問われる</h2>${c.exam.map(e => `<div class="q"><small>科目${e.k}　${e.src}</small><p>${e.body}</p><details><summary>${e.tip[0]}</summary><p>${e.tip[1]}</p></details></div>`).join('')}
+<h2>覚え方</h2><p class="hook">${c.hook}</p><p>${c.hookwhy}</p>
+<p class="src">根拠：${c.ref}</p>
+<details id="fd"><summary class="${fl ? 'flagged' : ''}">${fl ? '要確認の印が付いています' : 'このカードにおかしい所がある'}</summary><label for="fn">気になった所（書かなくてもよい）</label><textarea id="fn">${esc(fl?.note || '')}</textarea><div class="row"><button id="fy">${fl ? '書き直す' : '要確認の印を付ける'}</button>${fl ? '<button id="fx">印を外す</button>' : ''}</div></details>`;
+  const scene = i => { const s = c.scene[i]; b.querySelectorAll('[data-s]').forEach((x, j) => x.setAttribute('aria-pressed', i === j)); $('sc').innerHTML = `<div class="scene">${s.svg}</div><div class="res">${s.res.map(([n, o, x]) => `<div class="${['n', 'y', 'm'][o]}"><b>${['×', '○', '・'][o]} ${n}</b>${x}</div>`).join('')}</div>`; };
+  b.querySelectorAll('[data-s]').forEach((x, i) => x.onclick = () => scene(i)); scene(0);
+  $('fy').onclick = () => { if (save({ k: 'f', c: c.id, v: 1, n: $('fn').value.trim() })) { $('fd').open = false; note('要確認の印を付けました。記録の画面で一覧を見られます。'); } };
+  if ($('fx')) $('fx').onclick = () => { if (save({ k: 'f', c: c.id, v: 0 })) { $('fd').open = false; note('印を外しました。'); } };
+  const nextDay = r => { const s = step(st, r, t), d = r === 1 ? t : dueOf(c, s, state.settings, t); return d <= t ? '今日中' : d === t + 1 ? '明日' : `${d - t}日後`; };
+  const bar = document.createElement('div'); bar.className = 'rate';
+  bar.innerHTML = `<div class="in">${[1, 2, 3, 4].map(r => `<button data-r="${r}" style="border-color:${col(r)}">${LV[r]}<span>${nextDay(r)}</span></button>`).join('')}</div>`;
+  $('card').append(bar); bar.querySelectorAll('button').forEach(x => x.onclick = () => rate(c, +x.dataset.r));
+  if (!quiet) b.querySelector('.ans').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+function rate(c, r) {
+  const old = state.cards[c.id]?.lv ?? 0, ev = save({ k: 'r', c: c.id, r }); if (!ev) return;
+  ses.hist.push({ c: c.id, key: keyOf(ev), list: [...ses.list], up: r > old ? 1 : 0 }); ses.n++; if (r > old) ses.up++;
+  ses.list.shift(); if (r === 1) ses.list.splice(Math.min(5, ses.list.length), 0, c.id);
+  if (ses.mode === 'weak' && Date.now() - ses.t0 >= 3e5) ses.list = [];
+  if (r <= 2 && c.pair && byId[c.pair]) { ses.pair = [c.id, c.pair]; return go2('vs'); }
+  next();
+}
+const go2 = v => { view = v; draw(); scrollTo(0, 0); };
+const next = () => ses.list.length ? go2('card') : (doSync(), go2('end'));
+function undo() { const h = ses.hist.pop(); if (!h || !save({ k: 'x', o: h.key })) return; ses.list = h.list; ses.n--; ses.up -= h.up; ses.open = true; go2('card'); note('1つ前の回答を取り消しました。'); }
+// 忘れた・あやふやのとき、混同しやすいカードと並べる
+function vs() {
+  $('vs').innerHTML = `<main class="in"><h1>取り違えやすい2枚を並べる</h1>${ses.pair.map(i => `<div class="vs"><h2>${byId[i].q}</h2>${ansHtml(byId[i])}</div>`).join('')}<button class="main" id="nx">次へ</button></main>`;
+  $('nx').onclick = next;
+}
+function end() {
+  if (!ses) return go('home');
+  const t = today(), q = queue(CARDS, state, t), st = stats(CARDS, state, t), more = [...q.due, ...q.fresh], bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
+  $('end').innerHTML = `<header><div class="in"><h1>${ses.n}回答えました</h1><p style="margin:10px 0 0">${ses.up ? `${ses.up}回、定着度が上がりました。` : ''}${st.streak > 1 ? `${st.streak}日続いています。` : ''}</p></div></header>
+<main class="in">${bad.length ? `<h2>もう一度見たいカード</h2>${bad.map(i => `<button class="gen" data-c="${i}"><div>${byId[i].q}</div></button>`).join('')}` : ''}
+<div style="margin-top:28px">${more.length ? `<button class="main" id="more">続けて解く（残り${more.length}枚）</button>` : '<p>今日のぶんは全部終わりました。</p>'}</div><div class="row"><button id="hm">ホームに戻る</button></div></main>`;
+  if (more.length) $('more').onclick = () => start(more.slice(0, state.settings.chunk), 'day');
+  $('hm').onclick = () => { ses = null; go('home'); };
+  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
+}
+
+function rec() {
+  const t = today(), st = stats(CARDS, state, t), max = Math.max(10, ...st.days.map(d => d.n)), fl = Object.entries(state.flags).filter(([i]) => byId[i]);
+  const bars = `<svg viewBox="0 0 340 130" role="img" aria-label="直近28日の回答数"><path d="M24 104h312" stroke="var(--line)"/><text x="20" y="16" text-anchor="end">${max}</text><text x="20" y="108" text-anchor="end">0</text>${st.days.map((d, i) => d.n ? `<rect x="${26 + i * 11}" y="${104 - d.n / max * 94}" width="8" height="${d.n / max * 94}" rx="2" fill="var(--s3)"/>` : '').join('')}${[0, 9, 18, 27].map(i => `<text x="${30 + i * 11}" y="122" text-anchor="${i === 27 ? 'end' : 'middle'}">${i === 27 ? '今日' : md(st.days[i].d)}</text>`).join('')}</svg>`;
+  const W = st.weeks.map((w, i) => ({ ...w, x: 40 + i * 41, y: 104 - (w.rate ?? 0) * .9 })), seen = W.filter(w => w.n);
+  const line = `<svg viewBox="0 0 340 130" role="img" aria-label="週ごとの正答率"><path d="M30 104h306M30 14h306" stroke="var(--line)"/><text x="26" y="18" text-anchor="end">100</text><text x="26" y="108" text-anchor="end">0</text><path d="M${seen.map(w => w.x + ' ' + w.y).join('L')}" fill="none" stroke="var(--s4)" stroke-width="3"/>${seen.map(w => `<circle cx="${w.x}" cy="${w.y}" r="4" fill="var(--s4)"/><text x="${w.x}" y="${w.y < 30 ? w.y + 20 : w.y - 9}" text-anchor="middle">${w.rate}%</text>`).join('')}${W.map((w, i) => i % 2 ? `<text x="${w.x}" y="122" text-anchor="middle">${i === 7 ? '今週' : '〜' + md(w.d)}</text>` : '').join('')}</svg>`;
+  $('rec').innerHTML = `${top('記録')}<main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.today, '今日'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
+<p>正答率は「思い出せた」と「即答できた」の割合です。連続日数は、週に1日まで休んでも途切れません。</p>
+<h2>毎日の回答数</h2><div class="chart">${bars}</div><h2>正答率の動き</h2><div class="chart">${seen.length ? line : '<p>1問答えると、ここに表示します。</p>'}</div>
+<h2>節目</h2><div class="mark">${st.marks.map(m => `<b>${m.m}枚</b><span>${m.d ? md(m.d) + 'に到達' : `あと${m.m - st.seen}枚`}</span>`).join('')}</div>
+<h2>要確認のカード</h2>${fl.length ? fl.map(([i, f]) => `<button class="gen" data-c="${i}"><div>${byId[i].q}</div>${f.note ? `<p style="margin:4px 0 0;font-weight:500">${esc(f.note)}</p>` : ''}</button>`).join('') : '<p>印を付けたカードはありません。</p>'}</main>`;
+  bindTop(); app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
+}
+
+function set() {
+  const s = state.settings, c = S.cfg(), th = localStorage.getItem('sc.theme') || '';
+  $('set').innerHTML = `${top('設定')}<main class="in"><h2>試験日と枚数</h2>
+<label for="ea">科目Aの日</label><input type="date" id="ea" value="${esc(s.examA)}"><label for="eb">科目Bの日</label><input type="date" id="eb" value="${esc(s.examB)}">
+<label for="pd">1日の新規の枚数</label><input type="number" id="pd" min="0" max="100" inputmode="numeric" value="${esc(s.perDay)}">
+<h2>画面の明るさ</h2><div class="seg">${[['', '端末に合わせる'], ['light', '明るい'], ['dark', '暗い']].map(([k, x]) => `<button data-th="${k}" aria-pressed="${th === k}">${x}</button>`).join('')}</div>
+<h2>記録の同期</h2><p id="sync">${syncText()}</p>
+<label for="rp">記録用リポジトリ（非公開）</label><input id="rp" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ユーザー名/sc-cards-log" value="${esc(c.repo || '')}">
+<label for="tk">トークン</label><input id="tk" type="password" autocomplete="off" placeholder="${c.token ? '保存済み（変えるときだけ貼る）' : 'github_pat_ で始まる文字列'}">
+<p class="src">トークンはこの端末の中だけに保存し、GitHub以外には送りません。</p>
+<div class="row"><button id="ss">保存して同期する</button>${c.token ? '<button id="so">この端末のトークンを消す</button>' : ''}</div>
+<h2>記録の書き出しと読み込み</h2><p>同期を使わないときの控えです。</p><div class="row"><button id="dl">書き出す</button><button id="ul">読み込む</button></div><input type="file" id="uf" accept=".jsonl,.txt,.json" hidden>
+<p class="src" style="margin-top:30px">カード${CARDS.length}枚<span id="ver"></span></p></main>`;
+  bindTop();
+  const sv = (id, n, f = x => x) => $(id).onchange = () => { const v = f($(id).value); if (v === null || v === '') return; if (save({ k: 's', n, v })) note('保存しました。'); };
+  sv('ea', 'examA'); sv('eb', 'examB'); sv('pd', 'perDay', x => x === '' ? null : Math.min(100, Math.max(0, Math.round(+x))));
+  app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('sc.theme', b.dataset.th); theme(); draw(); });
+  $('ss').onclick = async () => {
+    const repo = $('rp').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token = $('tk').value.trim() || c.token;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return note('リポジトリは「ユーザー名/リポジトリ名」の形で入れてください。'); if (!token) return note('トークンを貼ってください。');
+    const old = S.cfg(); S.setCfg({ repo, token }); $('ss').disabled = true;
+    try { await S.check(); if (old.repo !== repo) S.resend(); await S.sync(); syncMsg = ''; refresh(); note('同期できました。'); }
+    catch (e) { if (e.status === 'public') { S.setCfg(old); note('そのリポジトリは公開されています。非公開のものを指定してください。'); } else { syncMsg = S.why(e); note(syncMsg + '。'); } }
+    if (view === 'set') draw();
+  };
+  if ($('so')) $('so').onclick = () => { S.setCfg({ repo: c.repo }); draw(); note('この端末のトークンを消しました。記録は残っています。'); };
+  $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.dump()], { type: 'text/plain' })); a.download = `sc-cards-${new Date().toISOString().slice(0, 10)}.jsonl`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); };
+  $('ul').onclick = () => $('uf').click();
+  $('uf').onchange = async () => { const f = $('uf').files[0]; if (!f) return; try { const n = S.load(await f.text()); refresh(); later(); note(n ? `${n}件の記録を読み込みました。` : '読み込める記録がありませんでした。'); } catch { note('読み込めませんでした。'); } };
+  caches?.keys().then(k => { if ($('ver')) $('ver').textContent = k.length ? `・${k.at(-1)}` : ''; }).catch(() => {});
+}
+
+const theme = () => { const t = localStorage.getItem('sc.theme'); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; };
+addEventListener('keydown', e => {
+  if (view !== 'card' || /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[1-4]$/.test(e.key)) document.querySelector(`[data-r="${e.key}"]`)?.click();
+  else if ((e.key === ' ' || e.key === 'Enter') && e.target === document.body && !$('show')?.hidden) { e.preventDefault(); $('show').click(); }
+});
+addEventListener('online', doSync);
+document.addEventListener('visibilitychange', () => { doSync(); if (!document.hidden) { sw?.update().catch(() => {}); if (view === 'home') draw(); } });
+addEventListener('storage', e => { if (e.key?.startsWith('sc.ev.') || e.key === 'sc.remote') { refresh(); if (view === 'home' || view === 'rec') draw(); } });
+
+theme(); history.replaceState(null, '', location.pathname); draw(); doSync();
+navigator.storage?.persist?.().catch(() => {});
+let sw;
+if ('serviceWorker' in navigator) {
+  let re = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (re) { re = false; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    sw = r; const ask = w => note('新しい版があります。', '更新する', () => { re = true; w.postMessage('go'); }, 1);
+    if (r.waiting && navigator.serviceWorker.controller) ask(r.waiting);
+    r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); }); });
+  }).catch(() => {});
+}

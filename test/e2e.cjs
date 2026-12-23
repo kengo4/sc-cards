@@ -1,0 +1,82 @@
+// 画面の通しテスト。GitHubは模型に置き換える。 使い方: node test/e2e.cjs [layout|flow]（なしなら両方）
+const { chromium } = require(process.env.PW || '/opt/node-tools/node_modules/playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), { createHash } = require('node:crypto');
+const root = path.join(__dirname, '..'), shots = process.env.SHOTS, over = {};
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
+const srv = http.createServer((q, r) => { let f = decodeURIComponent(q.url.split('?')[0]).replace(/^\/app\//, '') || 'index.html'; const p = path.join(root, f); if (over[f] === undefined && !fs.existsSync(p)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': types[f.split('.').pop()] || 'text/plain', 'cache-control': 'max-age=600' }); r.end(over[f] ?? fs.readFileSync(p)); });
+let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c ? '' : ' ' + x)); };
+// GitHubの模型
+const files = {}, gh = { down: false, conflict: 0, puts: 0 }, sha = s => createHash('sha1').update(s).digest('hex');
+const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s, b) => rt.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: typeof b === 'string' ? b : JSON.stringify(b) });
+  if (q.method() === 'OPTIONS') return rt.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+  if (gh.down) return rt.abort(); if (q.headers().authorization !== 'Bearer good') return J(401, {});
+  if (u.pathname === '/repos/k/pub') return J(200, { private: false }); if (u.pathname === '/repos/k/log') return J(200, { private: true });
+  const m = u.pathname.match(/^\/repos\/k\/log\/contents\/log(?:\/(.+))?$/); if (!m) return J(404, {});
+  if (!m[1]) return Object.keys(files).length ? J(200, Object.entries(files).map(([name, t]) => ({ name, sha: sha(t) }))) : J(404, {});
+  const n = decodeURIComponent(m[1]); if (q.method() === 'GET') return n in files ? J(200, files[n]) : J(404, {});
+  const b = q.postDataJSON(); if (gh.conflict-- > 0) return J(409, {}); if (n in files && b.sha !== sha(files[n])) return J(409, {});
+  files[n] = Buffer.from(b.content, 'base64').toString('utf8'); gh.puts++; return J(200, { content: { sha: sha(files[n]) } }); };
+(async () => {
+  await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/app/`, br = await chromium.launch();
+  const errs = [], mk = async (o = {}) => { const c = await br.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...o }); await c.route('https://api.github.com/**', mock); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/Failed to load|ERR_/.test(m.text()) && errs.push(m.text())); await p.goto(url); await p.waitForSelector('#start'); return [c, p]; };
+  const txt = (p, s) => p.locator(s).first().innerText(), click = (p, s) => p.locator(s).first().click();
+  const answer = async (p, r) => { await click(p, '#show'); await click(p, `[data-r="${r}"]`); if (await p.locator('#nx').count()) await click(p, '#nx'); };
+
+  const [c1, p] = await mk();
+  ok('最初は全部未着手', /未着手 30/.test(await txt(p, '.key'))); ok('新規10枚', /新規10枚/.test(await txt(p, 'h1')));
+  ok('苦手は押せない', await p.locator('#weak').isDisabled());
+  await click(p, '[data-ex="B"]'); ok('科目Bで29枚', /29枚/.test(await txt(p, '#all')), await txt(p, '#all'));
+  await click(p, '[data-lv="3"]'); ok('条件に合うものがなければ押せない', await p.locator('#all').isDisabled()); await click(p, '[data-lv="3"]'); await click(p, '[data-ex=""]');
+
+  // 全カード：幅、はみ出し、図の文字
+  const part = process.argv[2] || 'all', done = async () => { ok('画面のエラーなし', !errs.length, errs.join('\n')); console.log(`${pass} 合格 / ${fail} 失敗`); await br.close(); srv.closeAllConnections(); srv.close(); process.exit(fail ? 1 : 0); };
+  p.setDefaultTimeout(8000);
+  const ids = await p.$$eval('[data-c]', e => e.map(x => x.dataset.c)); ok('30枚ある', ids.length === 30 && new Set(ids).size === 30);
+  if (part !== 'flow') for (const [w, cs] of [[360, 'light'], [390, 'dark'], [768, 'light']]) { await p.setViewportSize({ width: w, height: 800 }); await p.emulateMedia({ colorScheme: cs }); const bad = [];
+    for (const id of ids) { await click(p, `[data-c="${id}"]`); await click(p, '#show'); const n = await p.locator('[data-s]').count();
+      for (let i = 0; i < n; i++) { await p.locator('[data-s]').nth(i).click(); bad.push(...await p.evaluate(([id, i]) => { const o = []; if (document.documentElement.scrollWidth > innerWidth) o.push(`${id}/${i} 横はみ出し`);
+        for (const s of document.querySelectorAll('svg')) { const h = s.viewBox.baseVal.height, m = s.getScreenCTM().inverse(), T = [...s.querySelectorAll('text')].map(t => { const r = t.getBoundingClientRect(), a = new DOMPoint(r.left, r.top).matrixTransform(m), b = new DOMPoint(r.right, r.bottom).matrixTransform(m); return { s: t.textContent, x: a.x, y: a.y + 3, X: b.x, Y: b.y - 3 }; });
+          T.forEach((a, k) => { if (a.x < 1 || a.X > 339 || a.y < -1 || a.Y > h + 1) o.push(`${id}/${i} 図の外「${a.s}」${a.x | 0}-${a.X | 0},${a.Y | 0}/${h}`); T.slice(k + 1).forEach(b => { if (Math.min(a.X, b.X) - Math.max(a.x, b.x) > 1.5 && Math.min(a.Y, b.Y) - Math.max(a.y, b.y) > 1.5) o.push(`${id}/${i} 重なり「${a.s}」「${b.s}」`); }); }); }
+        return o; }, [id, i])); if (shots && w === 390 && i === 0) await p.screenshot({ path: `${shots}/${id}.png`, fullPage: true }); }
+      await click(p, '#bk'); }
+    const u = [...new Set(bad)]; ok(`全カード ${w}px ${cs}`, !u.length, '\n  ' + u.join('\n  ')); }
+  if (part === 'layout') return done();
+  await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' });
+
+  // 回答、取り消し、忘れたの出直し、2枚並べ
+  await click(p, '#start'); const q1 = await txt(p, 'h1'); await click(p, '#show'); ok('間隔の表示', /今日中/.test(await txt(p, '[data-r="1"]')) && /明日/.test(await txt(p, '[data-r="2"]')) && /3日後/.test(await txt(p, '[data-r="3"]')) && /7日後/.test(await txt(p, '[data-r="4"]')));
+  await click(p, '[data-r="1"]'); ok('取り違えやすい2枚を並べる', await p.locator('.vs').count() === 2); await click(p, '#nx'); ok('忘れたは今回の中で出直す', /残り10枚/.test(await txt(p, 'header')));
+  await click(p, '#undo'); ok('1つ戻す', await txt(p, 'h1') === q1 && /未着手/.test(await txt(p, 'header'))); await click(p, '[data-r="3"]'); for (const r of [4, 2, 3, 3, 3, 4, 3, 3, 3]) await answer(p, r);
+  await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
+  ok('色ごとの数', /未着手 20[\s\S]*忘れた 0[\s\S]*あやふや 1[\s\S]*思い出せた 7[\s\S]*即答できた 2/.test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));
+  ok('今日のぶんは終わり', /終わり/.test(await txt(p, 'h1'))); await click(p, '#weak'); ok('苦手だけ', /あやふや/.test(await txt(p, 'header'))); await p.goBack(); ok('戻るボタンでホーム', await p.locator('#start').count() === 1);
+
+  // 並べ替えカード
+  await click(p, '[data-c="log-volatility"]'); const n = await p.locator('.ord button').count(); for (let i = 0; i < n; i++) await p.locator('.ord button').nth(i).click(); await click(p, '#show'); ok('並べ替えの答え合わせ', /レジスタ/.test(await p.locator('.ord button').first().innerText()) && await p.locator('.ord .y,.ord .n').count() === n);
+  await p.locator('#fd summary').click(); await p.fill('#fn', '図の<b>文字</b>が小さい'); await click(p, '#fy'); await click(p, '#bk'); await click(p, '#toRec'); ok('要確認の一覧', (await p.locator('main').innerText()).includes('図の<b>文字</b>が小さい')); if (shots) await p.screenshot({ path: shots + '/_rec.png', fullPage: true }); await click(p, '#bk');
+
+  // 機内モード
+  await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(300); await p.reload(); await p.waitForSelector('#start'); await new Promise(r => { srv.closeAllConnections(); srv.close(r); }); gh.down = true;
+  await p.goto(url + '?x=1'); await p.waitForSelector('#start'); ok('サーバなしで開ける', /思い出せた 7/.test(await txt(p, '.key'))); await click(p, '[data-c="db-deadlock"]'); await answer(p, 4); await p.waitForSelector('#hm'); await click(p, '#hm'); ok('機内モードで回答が残る', /即答できた 3/.test(await txt(p, '.key')));
+  const port = +new URL(url).port; await new Promise(r => srv.listen(port, r));
+
+  // 同期
+  const setSync = async (p, repo, tk) => { await click(p, '#toSet'); await p.fill('#rp', repo); await p.fill('#tk', tk); await click(p, '#ss'); await p.waitForFunction(() => !document.getElementById('ss')?.disabled); await p.waitForTimeout(150); const n = await p.locator('#note').innerText().catch(() => ''); await click(p, '#bk'); return n; };
+  gh.down = false; ok('違うトークン', /トークンが違う/.test(await setSync(p, 'k/log', 'bad'))); ok('公開リポジトリは断る', /公開されています/.test(await setSync(p, 'k/pub', 'good')));
+  ok('同期', /同期できました/.test(await setSync(p, 'https://github.com/k/log', 'good')) && Object.keys(files).length === 1); ok('端末の記録に印がない', /同期済み/.test(await txt(p, '#sync')), await txt(p, '#sync'));
+  if (shots) await p.screenshot({ path: shots + '/_home.png', fullPage: true });
+  const [c2, p2] = await mk(); await setSync(p2, 'k/log', 'good'); ok('2台目に記録が届く', /思い出せた 7/.test(await txt(p2, '.key')) && /即答できた 3/.test(await txt(p2, '.key')), await txt(p2, '.key'));
+  await click(p2, '[data-c="dev-sbom"]'); await answer(p2, 3); await click(p2, '#hm'); await click(p, '[data-c="mgmt-cvss"]'); await answer(p, 4); await click(p, '#hm'); gh.conflict = 1;
+  const sy = p => p.evaluate(() => { dispatchEvent(new Event('online')); }).then(() => p.waitForTimeout(500)); await sy(p2); await sy(p); await sy(p2);
+  const k1 = await txt(p, '.key'), k2 = await txt(p2, '.key'); ok('両方で使っても合う（競合の後も）', k1 === k2 && /思い出せた 8/.test(k1) && /即答できた 4/.test(k1), k1 + '|' + k2);
+  ok('トークンを記録に書かない', !Object.values(files).join().includes('good') && Object.values(files).every(t => t.trim().split('\n').every(l => JSON.parse(l).d)));
+  await p2.evaluate(() => localStorage.clear()); await p2.reload(); await p2.waitForSelector('#start'); ok('端末を消すと空', /未着手 30/.test(await txt(p2, '.key'))); await setSync(p2, 'k/log', 'good'); ok('消えても戻る', await txt(p2, '.key') === k1);
+  // 書き出しと読み込み
+  await click(p, '#toSet'); const [dl] = await Promise.all([p.waitForEvent('download'), click(p, '#dl')]); const f = await dl.path(); const [c3, p3] = await mk(); await click(p3, '#toSet'); await p3.setInputFiles('#uf', { name: 'a.jsonl', mimeType: 'text/plain', buffer: fs.readFileSync(f) }); await p3.waitForTimeout(200); await click(p3, '#bk'); ok('書き出して読み込む', await txt(p3, '.key') === k1);
+  await click(p, '#pd'); await p.fill('#pd', '5'); await p.locator('#ea').click(); await click(p, '#bk'); await p3.close();
+  // 新しい版
+  over['style.css'] = fs.readFileSync(path.join(root, 'style.css')) + '\n.v2{}'; over['sw.js'] = fs.readFileSync(path.join(root, 'sw.js'), 'utf8').replace(/v-\w+/, 'v-test2222');
+  await p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); await p.waitForFunction(() => /新しい版/.test(document.getElementById('note').innerText) && !document.getElementById('note').hidden); await Promise.all([p.waitForNavigation(), click(p, '#note button')]); await p.waitForSelector('#start');
+  ok('新しい版に入れ替わる', (await p.evaluate(() => caches.keys())).join() === 'sc-cards v-test2222' && await txt(p, '.key') === k1);
+  await done();
+})().catch(e => { console.error(e); process.exit(1); });
