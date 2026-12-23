@@ -2,6 +2,7 @@
 import auth from './auth.js';
 import auth2 from './auth2.js';
 import crypto from './crypto.js';
+import crypto2 from './crypto2.js';
 import tls from './tls.js';
 import mail from './mail.js';
 import web from './web.js';
@@ -14,4 +15,4 @@ import db from './db.js';
 import dev from './dev.js';
 import { norm } from './norm.js';
 export { GENRES } from './genres.js';
-export const CARDS = [auth, auth2, crypto, tls, mail, web, net, wifi, malware, log, mgmt, db, dev].flat().map(norm);
+export const CARDS = [auth, auth2, crypto, crypto2, tls, mail, web, net, wifi, malware, log, mgmt, db, dev].flat().map(norm);

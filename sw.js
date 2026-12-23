@@ -1,5 +1,5 @@
 // tools/build.mjs が作るファイル。直接書き換えない
-const VER = 'v-87bd39b8', FILES = ["index.html","style.css","app.js","core.js","sync.js","art.js","draw.js","manifest.webmanifest","cards/auth.js","cards/auth2.js","cards/crypto.js","cards/db.js","cards/dev.js","cards/genres.js","cards/index.js","cards/log.js","cards/mail.js","cards/malware.js","cards/mgmt.js","cards/net.js","cards/norm.js","cards/tls.js","cards/web.js","cards/wifi.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-mask.png"];
+const VER = 'v-dd8f52be', FILES = ["index.html","style.css","app.js","core.js","sync.js","art.js","draw.js","manifest.webmanifest","cards/auth.js","cards/auth2.js","cards/crypto.js","cards/crypto2.js","cards/db.js","cards/dev.js","cards/genres.js","cards/index.js","cards/log.js","cards/mail.js","cards/malware.js","cards/mgmt.js","cards/net.js","cards/norm.js","cards/tls.js","cards/web.js","cards/wifi.js","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","icons/icon-mask.png"];
 const PRE = 'sc-cards ';
 // GitHub Pagesは10分間キャッシュさせるので、必ず取り直す
 self.addEventListener('install', e => e.waitUntil(caches.open(PRE + VER).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
