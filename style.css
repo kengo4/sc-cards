@@ -1,7 +1,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#12152b);--ink:light-dark(#1b2150,#eef0ff);--sub:light-dark(#525883,#b3b9e0);--red:light-dark(#c92a1c,#ff8a78);--ok:light-dark(#0b6e50,#5fd9b0);--soft:light-dark(#eceefa,#1e2345);--line:light-dark(#c5cae6,#3b4275);--paper:light-dark(#fff,#2a3060);--g0:light-dark(#cdd1e6,#3a4170);--s0:light-dark(#5d6389,#4a5180);--s1:#c92a1c;--s2:#f2b01e;--s3:#1f6fc4;--s4:#0d7d5b;--st:var(--s0);--stx:#fff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.7 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI","Meiryo",sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+body { overflow-wrap: anywhere; margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.7 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic UI","Meiryo",sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
 .in{max-width:720px;margin:auto;padding:0 18px}
 main.in{padding-bottom:max(40px,env(safe-area-inset-bottom))}
 header{background:var(--st);color:var(--stx)}
