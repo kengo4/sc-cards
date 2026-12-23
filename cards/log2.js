@@ -98,7 +98,7 @@ export default [
     ['深夜にFWの警告を見て、危ないかを分析', 'wall FW >:警告 man 分析の担当', 'SOC', 1, '監視と分析'],
     ['感染した部署に指示し、経営者に報告', 'man 対応の担当 >g:指示 bld 部署', 'CSIRT', 1, '対応と調整'],
     ['自社のルータに弱点。利用者に告知', 'man 製品の担当 >g:告知 user 利用者', 'PSIRT', 1, 'PはProduct（製品）']],
-  terms: [['CSIRT', 'Computer Security Incident Response Team'], ['SOC', 'Security Operation Center'], ['PSIRT', 'Product Security Incident Response Team'], ['CSIRTマテリアル', 'JPCERT/CCが出している、CSIRTを作るための資料']],
+  terms: [['MSS', 'Managed Security Service。セキュリティの監視や運用を、専門の会社が引き受けるサービス'], ['CSIRT', 'Computer Security Incident Response Team'], ['SOC', 'Security Operation Center'], ['PSIRT', 'Product Security Incident Response Team'], ['CSIRTマテリアル', 'JPCERT/CCが出している、CSIRTを作るための資料']],
   exam: [['B', '令和4年度秋期 午後Ⅱ 問2 設問6', '他社からの指摘を受け取れなかった会社の改善策を、30字以内で書く問題です。', 'IPAの解答例', '社外向けの通報窓口を設置する。'], ['A', 'y', 'PSIRTの説明を選ぶ形です。', '見分け方', '「自社で製造、提供する製品の脆弱性」が目印です。']],
   hook: 'SOCは見張り台、CSIRTは消防署、PSIRTは製品のお客様係。', hookwhy: '見張りが煙を見つけ、消防が出動します。', ref: 'ISOG-J「セキュリティ対応組織の教科書 第3.1版」、IPA 令和4年度秋期 午後Ⅱ 問2の解答例、{syl}の用語例' },
 

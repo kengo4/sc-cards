@@ -27,6 +27,7 @@ import db2 from './db2.js';
 import dev from './dev.js';
 import dev2 from './dev2.js';
 import dev3 from './dev3.js';
+import more from './more.js';
 import { norm } from './norm.js';
 export { GENRES } from './genres.js';
-export const CARDS = [auth, auth2, crypto, crypto2, tls, tls2, mail, mail2, web, web2, net, net2, net3, wifi, wifi2, malware, malware2, malware3, log, log2, mgmt, mgmt2, mgmt3, db, db2, dev, dev2, dev3].flat().map(norm);
+export const CARDS = [auth, auth2, crypto, crypto2, tls, tls2, mail, mail2, web, web2, net, net2, net3, wifi, wifi2, malware, malware2, malware3, log, log2, mgmt, mgmt2, mgmt3, db, db2, dev, dev2, dev3, more].flat().map(norm);
