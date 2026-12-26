@@ -56,7 +56,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   // 選んだ定着度だけが出る
   {
     const [cf, q] = await mk(); q.setDefaultTimeout(8000); await click(q, '[data-lv="0"]');
-    for (const b of ['#start', '#all', '[data-g="web"]']) {
+    for (const b of ['#start', '#all']) {
       let bad = 0, k = 0; const see = async () => { k++; if (!/未着手/.test(await txt(q, 'header'))) bad++; };
       await click(q, b); for (let i = 0; i < (b === '#start' ? 8 : 2); i++) { await see(); await answer(q, 1); }
       if (await q.locator('#bk').count()) await click(q, '#bk');
@@ -64,6 +64,19 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
       ok('未着手を選ぶと未着手だけ ' + b, !bad && k > 2 - (b[0] === '['), `${bad}/${k}`);
     }
     await click(q, '[data-lv="0"]'); await click(q, '[data-lv="1"]'); await click(q, '#start'); let bad = 0; for (let i = 0; i < 8; i++) { if (!/忘れた/.test(await txt(q, 'header'))) bad++; await answer(q, i % 2 ? 1 : 3); } ok('忘れたを選ぶと忘れただけ', !bad, bad); await cf.close();
+  }
+  // 分野を複数選ぶ
+  {
+    const [cg, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), num = async () => +(await txt(q, '#all')).match(/(\d+)枚/)[1];
+    await click(q, '[data-g="wifi"]'); const a = await num(); await click(q, '[data-g="wifi"]'); await click(q, '[data-g="db"]'); const b = await num(); await click(q, '[data-g="wifi"]'); ok('2つ選ぶと両方の枚数', await num() === a + b && a > 0 && b > 0, `${a}+${b}=${await num()}`);
+    ok('選んだ分野に印が付く', await q.locator('[data-g][aria-pressed="true"]').count() === 2 && /2つ選択中/.test(await txt(q, '#gt')));
+    const box = await q.locator('#all').boundingBox(); ok('解くボタンが画面の中にある', box.y >= 0 && box.y + box.height <= 844, JSON.stringify(box));
+    await q.selectOption('#ord', 'mix'); await click(q, '#start'); const seen = new Set(); let bad = 0; const see = async () => { const h = await head(); if (/無線LAN/.test(h)) seen.add('wifi'); else if (/データベース/.test(h)) seen.add('db'); else bad++; };
+    for (let i = 0; i < 20; i++) { await see(); await answer(q, i < 2 ? 2 : 3); } while (await q.locator('#show').count()) { await see(); await answer(q, 3); }
+    await click(q, '#more'); await see(); ok('選んだ2つの分野だけが混ざって出る', !bad && seen.size === 2, `${bad} ${[...seen]}`); await click(q, '#bk'); if (await q.locator('#hm').count()) await click(q, '#hm');
+    ok('ホームに戻っても選択が残る', await q.locator('[data-g][aria-pressed="true"]').count() === 2);
+    await click(q, '[data-c="web-sqli"]'); await answer(q, 2); await click(q, '#hm'); await click(q, '#gx'); await click(q, '[data-g="mail"]'); ok('苦手だけも、選んだ分野の中から', await q.locator('#weak').isDisabled()); await click(q, '[data-g="web"]'); await click(q, '#weak'); ok('苦手だけは選んだ分野のカード', /Web攻撃/.test(await head()), await head()); await click(q, '#bk'); if (await q.locator('#hm').count()) await click(q, '#hm');
+    await click(q, '#gx'); ok('選択を外すと全部', await num() === N && !await q.locator('#gx').count()); await cg.close();
   }
   // 出題の順番
   {

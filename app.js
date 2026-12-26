@@ -9,7 +9,7 @@ const col = i => i ? `var(--s${i})` : 'var(--g0)';
 const today = () => dayOf(Date.now());
 const md = n => { const d = dayDate(n); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const kindOf = c => c.ex === 'AB' ? '科目A・B' : '科目' + c.ex;
-let state, view = 'home', ses = null, ex = '', lv = new Set(), flash = '', ord = localStorage.getItem('sc.ord') || 'auto';
+let state, view = 'home', ses = null, ex = '', lv = new Set(), gs = new Set(), flash = '', ord = localStorage.getItem('sc.ord') || 'auto';
 if (!ORDERS.some(o => o[0] === ord)) ord = 'auto';
 const refresh = () => { state = replay(S.all()); };
 refresh();
@@ -49,19 +49,20 @@ function draw() { app.innerHTML = `<div id="${view}"></div>`; ({ home, card, end
 function home() {
   const t = today(), st = stats(CARDS, state, t), s = state.settings;
   const [nm, d] = t <= dayNum(s.examA) ? ['科目A', dayNum(s.examA)] : ['科目B', dayNum(s.examB)];
-  const wf = { ex, lv: [1, 2] }, weak = pick(CARDS, state, wf).length, sum = counts(CARDS, state);
-  const f = { ex, lv: [...lv] }, hit = pick(CARDS, state, f);
+  const wf = { ex, lv: [1, 2], g: [...gs] }, weak = pick(CARDS, state, wf).length, sum = counts(CARDS, state);
+  const f = { ex, lv: [...lv], g: [...gs] }, hit = pick(CARDS, state, f);
   $('home').innerHTML = `<header><div class="in"><div class="top"><h1>${d >= t ? `${nm}（${md(d)}）まで${d - t}日` : '試験おつかれさまでした'}</h1><span><button id="toRec">記録</button><button id="toSet">設定</button></span></div>
 <div class="go"><button id="start" ${hit.length ? '' : 'disabled'}>はじめる</button><button id="weak" ${weak ? '' : 'disabled'}>苦手だけ5分</button></div></div></header>
 <main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率'], [st.today, '今日']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
 <h2>${CARDS.length}枚の定着度</h2><div class="map" style="--n:${CARDS.length <= 60 ? 10 : 25}">${GENRES.flatMap(([g]) => CARDS.filter(c => c.g === g)).map(c => { const l = state.cards[c.id]?.lv ?? 0; return `<button data-c="${c.id}" style="background:${col(l)}" aria-label="${esc(c.q)}（${LV[l]}）"></button>`; }).join('')}</div>
 <div class="key">${LV.map((x, i) => `<span><i style="background:${col(i)}"></i>${x} ${sum[i]}</span>`).join('')}</div>
-<h2>選んで解く</h2><p>選んだ科目と定着度のカードだけが、選んだ順番で出ます。「はじめる」にも効きます。定着度は複数選べます。</p>
+<section><h2>選んで解く</h2><p>選んだ科目、定着度、分野のカードだけが、選んだ順番で出ます。「はじめる」にも効きます。定着度と分野は複数選べます。</p>
 <div class="seg">${[['', 'すべて'], ['A', '科目A'], ['B', '科目B']].map(([k, x]) => `<button data-ex="${k}" aria-pressed="${ex === k}">${x}</button>`).join('')}</div>
 <div class="lv">${LV.map((x, i) => `<button data-lv="${i}" aria-pressed="${lv.has(i)}"><i style="background:${col(i)}"></i>${x}</button>`).join('')}</div>
 <label for="ord">出題の順番</label><select id="ord">${ORDERS.map(([k, x]) => `<option value="${k}" ${k === ord ? 'selected' : ''}>${x}</option>`).join('')}</select>
-<button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button>
-${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, name]) => { const cs = pick(CARDS, state, { ex, g }); if (!cs.length) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g }).length; return `<button class="gen" data-g="${g}" ${h ? '' : 'disabled'}><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / cs.length * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}
+<div class="gh"><b id="gt">分野${gs.size ? `（${gs.size}つ選択中）` : '（選ばなければ全部）'}</b>${gs.size ? '<button id="gx">選択を外す</button>' : ''}</div><div role="group" aria-labelledby="gt">
+${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, name]) => { const on = gs.has(g), cs = pick(CARDS, state, { ex, g: [g] }); if (!cs.length && !on) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g: [g] }).length; return `<button class="gen sel" data-g="${g}" aria-pressed="${on}"><i class="ck"></i><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / (cs.length || 1) * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}</div>
+<div class="stick"><button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button></div></section>
 <p class="sync" id="sync">${syncText()}</p></main>`;
   $('start').onclick = () => begin(f, 'day');
   $('weak').onclick = () => begin(wf, 'weak');
@@ -71,7 +72,8 @@ ${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, na
   const keep = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); const y = scrollY; draw(); scrollTo(0, y); });
   keep('[data-ex]', b => { ex = b.dataset.ex; flash = `[data-ex="${ex}"]`; });
   keep('[data-lv]', b => { const i = +b.dataset.lv; lv.has(i) ? lv.delete(i) : lv.add(i); flash = `[data-lv="${i}"]`; });
-  app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => begin({ ...f, g: b.dataset.g }, 'pick'));
+  keep('[data-g]', b => { const g = b.dataset.g; gs.has(g) ? gs.delete(g) : gs.add(g); flash = `[data-g="${g}"]`; });
+  keep('#gx', () => { gs.clear(); flash = '[data-g]'; });
   app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
   if (flash) { app.querySelector(flash)?.focus({ preventScroll: true }); flash = ''; }
 }

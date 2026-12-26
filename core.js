@@ -75,7 +75,7 @@ export function queue(cards, state, today) {
 }
 
 // 選べる出題順
-export const ORDERS = [['auto', 'おまかせ（忘れかけを優先）'], ['mix', 'シャッフル'], ['imp', '重要度の高い順'], ['miss', '間違えた回数が多い順'], ['old', 'しばらく解いていない順'], ['genre', 'ジャンル順']];
+export const ORDERS = [['auto', 'おまかせ（忘れかけを優先）'], ['mix', 'シャッフル'], ['imp', '重要度の高い順'], ['miss', '間違えた回数が多い順'], ['old', 'しばらく解いていない順'], ['genre', '分野順']];
 // 間違えた回数。「忘れた」と「あやふや」を数える
 export const misses = state => { const m = {}; for (const a of state.answers) if (a.r <= 2) m[a.c] = (m[a.c] || 0) + 1; return m; };
 export const mix = (a, rnd = Math.random) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -91,8 +91,9 @@ export function arrange(cards, state, today, order = 'auto', rnd) {
   return queue(cards, state, today);
 }
 
-export function pick(cards, state, { ex = '', lv = [], g = '' } = {}) {
-  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g || (g === 'r8' ? !!c.r8 : c.g === g)) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
+// g は分野の配列。どれか1つに当てはまればよく、空なら全分野。r8 は分野をまたぐ印
+export function pick(cards, state, { ex = '', lv = [], g = [] } = {}) {
+  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g.length || g.includes(c.g) || (!!c.r8 && g.includes('r8'))) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
 }
 
 export function counts(cards, state) { const a = [0, 0, 0, 0, 0]; for (const c of cards) a[state.cards[c.id]?.lv ?? 0]++; return a; }
