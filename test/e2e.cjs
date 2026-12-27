@@ -73,6 +73,14 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     await put('https://claude.ai/artifact/Abc123#web-xss'); await see(); ok('解説から、そのカードの質問ページへ', await q.locator('.chat').count() === 2 && await q.locator('.chat').first().getAttribute('href') === 'https://claude.ai/artifact/Abc123#web-sqli');
     await cc.setOffline(true); await click(q, '.chat'); ok('つながらないときは知らせる', /ネットにつながっているとき/.test(await txt(q, '#note')) && cc.pages().length === 1); await cc.close();
   }
+  // 重要度を選ぶ
+  {
+    const [ci, q] = await mk(); q.setDefaultTimeout(8000); const num = async () => +(await txt(q, '#all')).match(/(\d+)枚/)[1], P = i => click(q, `[data-p="${i}"]`), want = await q.evaluate(() => import('./cards/index.js').then(m => [1, 2, 3].map(p => m.CARDS.filter(c => c.p === p).length)));
+    const got = []; for (const i of [1, 2, 3]) { await P(i); got.push(await num()); await P(i); } ok('重要度ごとの枚数', got.join() === want.join(), got + ' ' + want); await P(2); await P(3); ok('2つ選ぶと足した枚数', await num() === want[1] + want[2]);
+    await q.selectOption('#ord', 'imp'); await click(q, '#start'); let bad = 0; for (let i = 0; i < 20; i++) { if (!/重要度 [中低]/.test(await txt(q, 'header'))) bad++; await answer(q, i ? 3 : 2); } while (await q.locator('#show').count()) await answer(q, 3);
+    await click(q, '#more'); if (!/重要度 [中低]/.test(await txt(q, 'header'))) bad++; ok('選んだ重要度だけが出る', !bad, bad); await click(q, '#bk'); if (await q.locator('#hm').count()) await click(q, '#hm');
+    ok('苦手だけも、選んだ重要度の中から', await q.locator('#weak').isEnabled()); await P(2); await P(3); await P(1); ok('重要度 高には苦手がない', await q.locator('#weak').isDisabled()); await click(q, '[data-g="db"]'); ok('分野と重ねられる', await num() < want[0] && await num() > 0); await ci.close();
+  }
   // 分野を複数選ぶ
   {
     const [cg, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), num = async () => +(await txt(q, '#all')).match(/(\d+)枚/)[1];

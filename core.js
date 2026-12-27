@@ -92,8 +92,8 @@ export function arrange(cards, state, today, order = 'auto', rnd) {
 }
 
 // g は分野の配列。どれか1つに当てはまればよく、空なら全分野。r8 は分野をまたぐ印
-export function pick(cards, state, { ex = '', lv = [], g = [] } = {}) {
-  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g.length || g.includes(c.g) || (!!c.r8 && g.includes('r8'))) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
+export function pick(cards, state, { ex = '', lv = [], g = [], p = [] } = {}) {
+  return cards.filter(c => (!ex || c.ex.includes(ex)) && (!g.length || g.includes(c.g) || (!!c.r8 && g.includes('r8'))) && (!p.length || p.includes(c.p)) && (!lv.length || lv.includes(state.cards[c.id]?.lv ?? 0)));
 }
 
 export function counts(cards, state) { const a = [0, 0, 0, 0, 0]; for (const c of cards) a[state.cards[c.id]?.lv ?? 0]++; return a; }
