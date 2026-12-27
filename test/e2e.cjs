@@ -65,6 +65,14 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     }
     await click(q, '[data-lv="0"]'); await click(q, '[data-lv="1"]'); await click(q, '#start'); let bad = 0; for (let i = 0; i < 8; i++) { if (!/忘れた/.test(await txt(q, 'header'))) bad++; await answer(q, i % 2 ? 1 : 3); } ok('忘れたを選ぶと忘れただけ', !bad, bad); await cf.close();
   }
+  // Claudeへの質問ページへのリンク
+  {
+    const [cc, q] = await mk(); q.setDefaultTimeout(8000); const see = async () => { await click(q, '[data-c="web-sqli"]'); await click(q, '#show'); }, home = () => click(q, '#bk'), put = async v => { await click(q, '#toSet'); await q.fill('#ch', v); await q.locator('#ch').blur(); const n = await txt(q, '#note'); await home(); return n; };
+    await see(); ok('リンクがなければ質問の欄を出さない', await q.locator('.chat').count() === 0); await home();
+    ok('よそのリンクは断る', /claude\.ai の質問ページ/.test(await put('https://example.com/artifact/x'))); await see(); ok('断ったリンクは使わない', await q.locator('.chat').count() === 0); await home();
+    await put('https://claude.ai/artifact/Abc123#web-xss'); await see(); ok('解説から、そのカードの質問ページへ', await q.locator('.chat').count() === 2 && await q.locator('.chat').first().getAttribute('href') === 'https://claude.ai/artifact/Abc123#web-sqli');
+    await cc.setOffline(true); await click(q, '.chat'); ok('つながらないときは知らせる', /ネットにつながっているとき/.test(await txt(q, '#note')) && cc.pages().length === 1); await cc.close();
+  }
   // 分野を複数選ぶ
   {
     const [cg, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), num = async () => +(await txt(q, '#all')).match(/(\d+)枚/)[1];

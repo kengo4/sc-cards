@@ -67,6 +67,7 @@ details{margin:2px 0 8px}summary{cursor:pointer;font-weight:700;min-height:44px;
 .sel{display:grid;grid-template-columns:24px 1fr;column-gap:10px}.sel .bar{grid-column:2}.sel[aria-pressed=true]{background:var(--soft);color:var(--ink)}
 .ck{width:22px;height:22px;border:2px solid var(--sub);border-radius:5px}[aria-pressed=true]>.ck{border-color:var(--ink);background:var(--ink)}[aria-pressed=true]>.ck::after{content:"";display:block;width:6px;height:11px;margin:1px auto;border:solid var(--bg);border-width:0 3px 3px 0;transform:rotate(45deg)}
 .stick{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(10px,env(safe-area-inset-bottom));z-index:1}
+.chat{display:block;border:2px solid var(--ink);border-radius:8px;padding:10px 14px;margin:18px 0;color:var(--ink);text-decoration:none;font-size:14px;line-height:1.5}.chat b{display:block;font-size:17px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .sync{font-size:14px;color:var(--sub);margin-top:30px}
 .chart svg text{font-size:12px;fill:var(--sub)}
 .mark{display:grid;grid-template-columns:5em 1fr;gap:4px 12px;font-size:15px}.mark b{font-weight:800}

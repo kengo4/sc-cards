@@ -9,6 +9,9 @@ const col = i => i ? `var(--s${i})` : 'var(--g0)';
 const today = () => dayOf(Date.now());
 const md = n => { const d = dayDate(n); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const kindOf = c => c.ex === 'AB' ? '科目A・B' : '科目' + c.ex;
+// 質問ページのリンク。公開リポジトリには書かず、記録と一緒に端末へ届ける
+const chatUrl = () => /^https:\/\/claude\.ai\/(code\/)?artifact\/[\w-]+$/.test(state.settings.chat || '') ? state.settings.chat : '';
+const chatHtml = c => chatUrl() ? `<a class="chat" href="${chatUrl()}#${c.id}" target="_blank" rel="noopener"><b>Claudeに質問する</b>自分の言葉で説明して、合っているかも確かめられます</a>` : '';
 let state, view = 'home', ses = null, ex = '', lv = new Set(), gs = new Set(), flash = '', ord = localStorage.getItem('sc.ord') || 'auto';
 if (!ORDERS.some(o => o[0] === ord)) ord = 'auto';
 const refresh = () => { state = replay(S.all()); };
@@ -113,7 +116,7 @@ const table = m => `<div class="tbl"><table><thead><tr>${m.head.map(h => `<th sc
 function reveal(c, st, t, quiet) {
   $('show').hidden = true; if (c.order) c.done();
   const b = $('back'), fl = state.flags[c.id]; b.hidden = false;
-  b.innerHTML = `${ansHtml(c)}<p class="why"><b>なぜ：</b>${c.why}</p>
+  b.innerHTML = `${ansHtml(c)}<p class="why"><b>なぜ：</b>${c.why}</p>${chatHtml(c)}
 <h2>${c.figt}</h2><div class="figs">${c.fig.map(([s, cap]) => `<figure>${pic(s)}${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`).join('')}</div>
 <h2>ことばの意味</h2><dl>${c.terms.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <h2>具体例：${c.scent}</h2>${c.scent2 ? `<p>${c.scent2}</p>` : ''}<p>場面を選ぶと、結果が変わります。</p><div class="cases">${c.scene.map((s, i) => `<button data-s="${i}">${s.n}</button>`).join('')}</div><div id="sc" aria-live="polite"></div>
@@ -121,9 +124,10 @@ ${c.cmp ? `<h2>違いを並べる</h2>${table(c.cmp)}` : ''}
 ${byId[c.pair] ? `<details class="vs"><summary>取り違えやすいカードも見る</summary><p><b>${byId[c.pair].q}</b></p>${ansHtml(byId[c.pair])}</details>` : ''}
 ${c.r8 ? `<h2>令和8年度後期で出そうな理由（予想）</h2><p>${c.r8}</p><p class="src">予想はこのアプリを作ったClaudeによるものです。IPAの発表ではありません。</p>` : ''}
 <h2>試験ではこう問われる</h2>${c.exam.map(e => `<div class="q"><small>科目${e.k}　${e.src}</small><p>${e.body}</p><details><summary>${e.tip[0]}</summary><p>${e.tip[1]}</p></details></div>`).join('')}
-<h2>覚え方</h2><p class="hook">${c.hook}</p><p>${c.hookwhy}</p>
+<h2>覚え方</h2><p class="hook">${c.hook}</p><p>${c.hookwhy}</p>${chatHtml(c)}
 <p class="src">根拠：${c.ref}</p>
 <details id="fd"><summary class="${fl ? 'flagged' : ''}">${fl ? '要確認の印が付いています' : 'このカードにおかしい所がある'}</summary><label for="fn">気になった所（書かなくてもよい）</label><textarea id="fn">${esc(fl?.note || '')}</textarea><div class="row"><button id="fy">${fl ? '書き直す' : '要確認の印を付ける'}</button>${fl ? '<button id="fx">印を外す</button>' : ''}</div></details>`;
+  b.querySelectorAll('.chat').forEach(a => a.onclick = e => { if (!navigator.onLine) { e.preventDefault(); note('質問は、ネットにつながっているときに使えます。'); } });
   const scene = i => { const s = c.scene[i]; b.querySelectorAll('[data-s]').forEach((x, j) => x.setAttribute('aria-pressed', i === j)); $('sc').innerHTML = `<div class="scene">${pic(s.svg)}</div><div class="res">${s.res.map(([n, o, x]) => `<div class="${['n', 'y', 'm'][o]}"><b>${['×', '○', '・'][o]} ${n}</b>${x}</div>`).join('')}</div>`; };
   b.querySelectorAll('[data-s]').forEach((x, i) => x.onclick = () => scene(i)); scene(0);
   $('fy').onclick = () => { if (save({ k: 'f', c: c.id, v: 1, n: $('fn').value.trim() })) { $('fd').open = false; note('要確認の印を付けました。記録の画面で一覧を見られます。'); } };
@@ -179,11 +183,14 @@ function set() {
 <label for="tk">トークン</label><input id="tk" type="password" autocomplete="off" placeholder="${c.token ? '保存済み（変えるときだけ貼る）' : 'github_pat_ で始まる文字列'}">
 <p class="src">トークンはこの端末の中だけに保存し、GitHub以外には送りません。</p>
 <div class="row"><button id="ss">保存して同期する</button>${c.token ? '<button id="so">この端末のトークンを消す</button>' : ''}</div>
+<h2>Claudeへの質問</h2><p>${chatUrl() ? '解説の画面から、そのカードについて質問できます。' : '同期を入れると、質問ページのリンクが自動で届きます。同期を使わないときは、リンクをここに貼ってください。'}</p>
+<label for="ch">質問ページのリンク</label><input id="ch" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://claude.ai/artifact/…" value="${esc(chatUrl())}">
 <h2>記録の書き出しと読み込み</h2><p>同期を使わないときの控えです。</p><div class="row"><button id="dl">書き出す</button><button id="ul">読み込む</button></div><input type="file" id="uf" accept=".jsonl,.txt,.json" hidden>
 <p class="src" style="margin-top:30px">カード${CARDS.length}枚<span id="ver"></span></p></main>`;
   bindTop();
   const sv = (id, n) => $(id).onchange = () => { const v = $(id).value; if (!v) return; if (save({ k: 's', n, v })) note('保存しました。'); };
   sv('ea', 'examA'); sv('eb', 'examB');
+  $('ch').onchange = () => { const v = $('ch').value.trim().replace(/[?#].*$/, ''), old = state.settings.chat || ''; if (v === old) return; if (!save({ k: 's', n: 'chat', v })) return; if (v && !chatUrl()) { save({ k: 's', n: 'chat', v: old }); return note('claude.ai の質問ページのリンクを貼ってください。'); } note(v ? '保存しました。解説の画面から質問できます。' : 'リンクを消しました。'); };
   app.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('sc.theme', b.dataset.th); theme(); draw(); });
   $('ss').onclick = async () => {
     const repo = $('rp').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''), token = $('tk').value.trim() || c.token;
