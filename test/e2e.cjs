@@ -107,7 +107,8 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     const [co, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), h1 = () => txt(q, 'h1');
     const run = async (n, r) => { const o = []; for (let i = 0; i < n; i++) { o.push(await h1()); await answer(q, r); } return o; };
     await q.selectOption('#ord', 'imp'); await click(q, '#start'); ok('重要度の高い順', /重要度 高/.test(await head())); const a = await run(20, 3); await click(q, '#more'); const b = await run(20, 3); ok('続けて解くと、前の20枚は出ない', new Set([...a, ...b]).size === 40, new Set([...a, ...b]).size); await click(q, '#hm');
-    for (const r of [1, 1, 3]) { await click(q, '[data-c="web-sqli"]'); await answer(q, r); await click(q, '#hm'); } await click(q, '[data-c="tls-sni"]'); await answer(q, 2); await click(q, '#hm');
+    const cnt = []; for (const r of [1, 1, 3]) { await click(q, '[data-c="web-sqli"]'); cnt.push((await head()).match(/(\d+)回解いた/)?.[1] || 0); await answer(q, r); await click(q, '#hm'); } await click(q, '[data-c="tls-sni"]'); await answer(q, 2); await click(q, '#hm');
+    ok('解いた回数を出す', cnt.join() === '0,1,2', cnt.join());
     await q.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('sc.ev.')) localStorage.setItem(k, localStorage.getItem(k).replace(/"t":(\d+)/g, (_, t) => `"t":${t - 2 * 864e5}`)); }); await q.reload(); await q.waitForSelector('#start');
     await q.selectOption('#ord', 'miss'); await click(q, '#all'); ok('間違えた回数が多い順', /間違い2回/.test(await head()), await head()); await answer(q, 3); ok('次に多いカード', /間違い1回/.test(await head()), await head()); await click(q, '#bk'); await click(q, '#hm');
     await q.reload(); await q.waitForSelector('#start'); ok('選んだ順番を覚えている', await q.locator('#ord').inputValue() === 'miss');
