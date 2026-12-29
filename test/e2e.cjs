@@ -49,7 +49,7 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
   // 回答、取り消し、忘れたの出直し
   await click(p, '#start'); const q1 = await txt(p, 'h1'); await click(p, '#show'); ok('評価の下に日付を出さない', !/日|中/.test(await txt(p, '.rate')));
   await click(p, '.vs summary'); ok('取り違えやすいカードを解説の中で見る', /使い回さない/.test(await txt(p, '.vs')));
-  await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたは今回の中で出直す', /残り20枚/.test(await txt(p, 'header')));
+  await click(p, '[data-r="1"]'); ok('答えたらすぐ次の問題', await p.locator('#show').isVisible() && await p.locator('.vs').count() === 0); ok('忘れたカードも列の後ろに回す', /1周目[\s\S]*残り19枚/.test(await txt(p, 'header')), await txt(p, 'header'));
   await click(p, '#undo'); ok('1つ戻す', await txt(p, 'h1') === q1 && /未着手/.test(await txt(p, 'header'))); await click(p, '[data-r="3"]'); for (const r of [4, 2, 3, 3, 3, 4, 3, 3, 3]) await answer(p, r);
   await click(p, '#bk'); await p.waitForSelector('#hm'); ok('終わりの画面', /10回答えました/.test(await txt(p, 'h1')), await txt(p, 'h1')); await click(p, '#hm');
   ok('色ごとの数', new RegExp(`未着手 ${N - 10}[\\s\\S]*忘れた 0[\\s\\S]*あやふや 1[\\s\\S]*思い出せた 7[\\s\\S]*即答できた 2`).test(await txt(p, '.key')), await txt(p, '.key')); ok('正答率90%', /90%/.test(await txt(p, '.stat')));
@@ -72,6 +72,14 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     ok('よそのリンクは断る', /claude\.ai の質問ページ/.test(await put('https://example.com/artifact/x'))); await see(); ok('断ったリンクは使わない', await q.locator('.chat').count() === 0); await home();
     await put('https://claude.ai/artifact/Abc123#web-xss'); await see(); ok('解説から、そのカードの質問ページへ', await q.locator('.chat').count() === 2 && await q.locator('.chat').first().getAttribute('href') === 'https://claude.ai/artifact/Abc123#web-sqli');
     await cc.setOffline(true); await click(q, '.chat'); ok('つながらないときは知らせる', /ネットにつながっているとき/.test(await txt(q, '#note')) && cc.pages().length === 1); await cc.close();
+  }
+  // 周回
+  {
+    const [cl, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), W = 13, one = [], two = []; await q.selectOption('#ord', 'mix'); await click(q, '[data-g="wifi"]'); ok('ホームに何周目かを出す', /1周目・残り13枚/.test(await txt(q, '#all')), await txt(q, '#all')); await click(q, '#all');
+    let bad = 0; for (let i = 0; i < 5; i++) { if (!/1周目/.test(await head())) bad++; one.push(await txt(q, 'h1')); await answer(q, 1); } await click(q, '#bk'); await click(q, '#hm'); await q.reload(); await q.waitForSelector('#start'); await click(q, '[data-g="wifi"]'); ok('途中でやめても続きから', /1周目・残り8枚/.test(await txt(q, '#all')), await txt(q, '#all'));
+    await click(q, '#start'); while (await q.locator('#show').count()) { one.push(await txt(q, 'h1')); await answer(q, 1); } ok('全部忘れても、1周目は1回ずつ', !bad && one.length === W && new Set(one).size === W, one.length); ok('1周の終わり', /1周目が終わりました/.test(await txt(q, 'h1')) && /2周目に進む（13枚）/.test(await txt(q, '#more')), await txt(q, 'main'));
+    if (shots) await q.screenshot({ path: shots + '/_lap.png' }); await click(q, '#more'); ok('2周目の印', /2周目/.test(await txt(q, '.lap.on'))); if (shots) await q.screenshot({ path: shots + '/_lap2.png' });
+    for (let i = 0; i < 4; i++) { two.push(await txt(q, 'h1')); await answer(q, 3); } ok('2周目も近い間隔では出ない', two.every((x, j) => W - one.indexOf(x) + j >= 6)); await click(q, '#bk'); await click(q, '#hm'); ok('2周目の残り', /2周目・残り9枚/.test(await txt(q, '#all')), await txt(q, '#all')); if (shots) await q.screenshot({ path: shots + '/_lap3.png', fullPage: true }); await cl.close();
   }
   // 重要度を選ぶ
   {
@@ -99,8 +107,9 @@ const mock = async rt => { const q = rt.request(), u = new URL(q.url()), J = (s,
     const [co, q] = await mk(); q.setDefaultTimeout(8000); const head = () => txt(q, 'header'), h1 = () => txt(q, 'h1');
     const run = async (n, r) => { const o = []; for (let i = 0; i < n; i++) { o.push(await h1()); await answer(q, r); } return o; };
     await q.selectOption('#ord', 'imp'); await click(q, '#start'); ok('重要度の高い順', /重要度 高/.test(await head())); const a = await run(20, 3); await click(q, '#more'); const b = await run(20, 3); ok('続けて解くと、前の20枚は出ない', new Set([...a, ...b]).size === 40, new Set([...a, ...b]).size); await click(q, '#hm');
-    await click(q, '[data-c="web-sqli"]'); await answer(q, 1); await answer(q, 1); await answer(q, 3); await click(q, '#hm'); await click(q, '[data-c="tls-sni"]'); await answer(q, 2); await click(q, '#hm');
-    await q.selectOption('#ord', 'miss'); await click(q, '#all'); ok('間違えた回数が多い順', /間違い2回/.test(await head())); await answer(q, 3); ok('次に多いカード', /間違い1回/.test(await head()), await head()); await click(q, '#bk'); await click(q, '#hm');
+    for (const r of [1, 1, 3]) { await click(q, '[data-c="web-sqli"]'); await answer(q, r); await click(q, '#hm'); } await click(q, '[data-c="tls-sni"]'); await answer(q, 2); await click(q, '#hm');
+    await q.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('sc.ev.')) localStorage.setItem(k, localStorage.getItem(k).replace(/"t":(\d+)/g, (_, t) => `"t":${t - 2 * 864e5}`)); }); await q.reload(); await q.waitForSelector('#start');
+    await q.selectOption('#ord', 'miss'); await click(q, '#all'); ok('間違えた回数が多い順', /間違い2回/.test(await head()), await head()); await answer(q, 3); ok('次に多いカード', /間違い1回/.test(await head()), await head()); await click(q, '#bk'); await click(q, '#hm');
     await q.reload(); await q.waitForSelector('#start'); ok('選んだ順番を覚えている', await q.locator('#ord').inputValue() === 'miss');
     await q.selectOption('#ord', 'genre'); await click(q, '#all'); ok('ジャンル順は認証から', /認証/.test(await head())); await co.close();
   }

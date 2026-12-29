@@ -1,5 +1,5 @@
 import { CARDS, GENRES } from './cards/index.js';
-import { LV, dayOf, dayNum, dayDate, keyOf, replay, arrange, misses, mix, ORDERS, pick, counts, stats } from './core.js';
+import { LV, dayOf, dayNum, dayDate, keyOf, replay, lap, line, misses, mix, ORDERS, pick, counts, stats } from './core.js';
 import * as S from './sync.js';
 import { draw as pic } from './draw.js';
 
@@ -54,7 +54,7 @@ function home() {
   const t = today(), st = stats(CARDS, state, t), s = state.settings;
   const [nm, d] = t <= dayNum(s.examA) ? ['科目A', dayNum(s.examA)] : ['科目B', dayNum(s.examB)];
   const wf = { ex, lv: [1, 2], g: [...gs], p: [...ps] }, weak = pick(CARDS, state, wf).length, sum = counts(CARDS, state);
-  const f = { ex, lv: [...lv], g: [...gs], p: [...ps] }, hit = pick(CARDS, state, f);
+  const f = { ex, lv: [...lv], g: [...gs], p: [...ps] }, hit = pick(CARDS, state, f), L = lap(hit, state, f, ord);
   $('home').innerHTML = `<header><div class="in"><div class="top"><h1>${d >= t ? `${nm}（${md(d)}）まで${d - t}日` : '試験おつかれさまでした'}</h1><span><button id="toRec">記録</button><button id="toSet">設定</button></span></div>
 <div class="go"><button id="start" ${hit.length ? '' : 'disabled'}>はじめる</button><button id="weak" ${weak ? '' : 'disabled'}>苦手だけ5分</button></div></div></header>
 <main class="in"><div class="stat">${[[st.streak + '日', '連続'], [st.total.toLocaleString(), '総回答'], [st.rate === null ? 'なし' : st.rate + '%', '正答率'], [st.today, '今日']].map(x => `<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
@@ -67,13 +67,13 @@ function home() {
 <label for="ord">出題の順番</label><select id="ord">${ORDERS.map(([k, x]) => `<option value="${k}" ${k === ord ? 'selected' : ''}>${x}</option>`).join('')}</select>
 <div class="gh"><b id="gt">分野${gs.size ? `（${gs.size}つ選択中）` : '（選ばなければ全部）'}</b>${gs.size ? '<button id="gx">選択を外す</button>' : ''}</div><div role="group" aria-labelledby="gt">
 ${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, name]) => { const on = gs.has(g), cs = pick(CARDS, state, { ex, g: [g], p: [...ps] }); if (!cs.length && !on) return ''; const a = counts(cs, state), h = pick(CARDS, state, { ...f, g: [g] }).length; return `<button class="gen sel" data-g="${g}" aria-pressed="${on}"><i class="ck"></i><div>${name}<span>${lv.size ? `${h}枚` : `${cs.length - a[0]} / ${cs.length}枚`}</span></div><div class="bar">${[4, 3, 2, 1].map(i => `<i style="width:${a[i] / (cs.length || 1) * 100}%;background:${col(i)}"></i>`).join('')}</div></button>`; }).join('')}</div>
-<div class="stick"><button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）` : '当てはまるカードがありません'}</button></div></section>
+<div class="stick"><button class="main" id="all" ${hit.length ? '' : 'disabled'}>${hit.length ? `この条件で解く（${hit.length}枚）<small>${L.start && L.n > 1 ? `ここから${L.n}周目` : `${L.n}周目・残り${L.left.length}枚`}</small>` : '当てはまるカードがありません'}</button></div></section>
 <p class="sync" id="sync">${syncText()}</p></main>`;
   $('start').onclick = () => begin(f, 'day');
   $('weak').onclick = () => begin(wf, 'weak');
   $('toRec').onclick = () => go('rec'); $('toSet').onclick = () => go('set');
   $('all').onclick = () => begin(f, 'pick');
-  $('ord').onchange = () => { ord = $('ord').value; localStorage.setItem('sc.ord', ord); };
+  $('ord').onchange = () => { ord = $('ord').value; localStorage.setItem('sc.ord', ord); flash = '#ord'; const y = scrollY; draw(); scrollTo(0, y); };
   const keep = (sel, fn) => app.querySelectorAll(sel).forEach(b => b.onclick = () => { fn(b); const y = scrollY; draw(); scrollTo(0, y); });
   keep('[data-ex]', b => { ex = b.dataset.ex; flash = `[data-ex="${ex}"]`; });
   keep('[data-lv]', b => { const i = +b.dataset.lv; lv.has(i) ? lv.delete(i) : lv.add(i); flash = `[data-lv="${i}"]`; });
@@ -85,10 +85,12 @@ ${[['r8', '令和8年度後期で出そう（予想）'], ...GENRES].map(([g, na
 }
 
 // f は選んだ条件。出題の途中も、続けて解くときも、この条件に合うカードだけを出す
-function begin(f, mode, l = arrange(pick(CARDS, state, f), state, today(), ord)) { const n = mode === 'day' ? state.settings.chunk : l.length; start(l.slice(0, n), mode, f); ses.rest = l.slice(n).map(c => c.id); }
-// 続けて解く。おまかせは並べ直し、ほかの順番は続きから出す。最後まで出したら、初めに戻る
-function more() { const { f, mode, list, rest = [] } = ses, l = pick([...new Set([...list, ...rest])].map(i => byId[i]), state, f); ord !== 'auto' && l.length ? begin(f, mode, l) : begin(f, mode); }
-function start(cards, mode, f) { ses = { list: cards.map(c => c.id), mode, f, t0: Date.now(), n: 0, up: 0, open: false, hist: [] }; go('card'); }
+function begin(f, mode) {
+  const L = lap(pick(CARDS, state, f), state, f, ord), l = line(L.left, state, today(), ord);
+  if (L.start && !save({ k: 'l', n: L.key, v: L.n })) return;
+  start(mode === 'day' ? l.slice(0, state.settings.chunk) : l, mode, f, L.n);
+}
+function start(cards, mode, f, lap) { ses = { lap, list: cards.map(c => c.id), mode, f, t0: Date.now(), n: 0, up: 0, open: false, hist: [] }; go('card'); }
 
 const ansHtml = c => `<div class="ans">${c.a.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}</div>`;
 function card() {
@@ -96,7 +98,7 @@ function card() {
   const st = state.cards[c.id], l = st?.lv ?? 0, t = today(), root = $('card');
   root.style.setProperty('--st', `var(--s${l})`); root.style.setProperty('--stx', l === 2 ? '#1b2150' : '#fff');
   root.innerHTML = `<header><div class="in"><div class="top"><button id="bk">＜ ホーム</button><span>${gname[c.g]}・<nobr>${kindOf(c)}</nobr></span>${ses.hist.length ? '<button id="undo">1つ戻す</button>' : `<span>残り${ses.list.length}枚</span>`}</div>
-<p style="margin:10px 0 0;font-size:14px;font-weight:700">${LV[l]}${ses.hist.length ? `・残り${ses.list.length}枚` : ''}${ses.f && ord === 'miss' ? `・間違い${misses(state)[c.id] || 0}回` : ses.f && ord === 'imp' ? `・重要度 ${IMP[c.p - 1]}` : ''}</p><h1>${c.q}</h1></div></header>
+<p style="margin:10px 0 0;font-size:14px;font-weight:700">${ses.lap ? `<span class="lap${ses.lap > 1 ? ' on' : ''}">${ses.lap}周目</span>` : ''}${LV[l]}${ses.hist.length ? `・残り${ses.list.length}枚` : ''}${ses.f && ord === 'miss' ? `・間違い${misses(state)[c.id] || 0}回` : ses.f && ord === 'imp' ? `・重要度 ${IMP[c.p - 1]}` : ''}</p><h1>${c.q}</h1></div></header>
 <main class="in">${c.order ? '<ol class="ord" id="ord"></ol>' : ''}<button class="main" id="show">答えを見る</button><div class="back" id="back" hidden></div></main>`;
   $('bk').onclick = () => ses.n ? go('end') : go('home');
   if ($('undo')) $('undo').onclick = undo;
@@ -142,8 +144,8 @@ ${c.r8 ? `<h2>令和8年度後期で出そうな理由（予想）</h2><p>${c.r8
 }
 function rate(c, r) {
   const old = state.cards[c.id]?.lv ?? 0, ev = save({ k: 'r', c: c.id, r }); if (!ev) return;
-  ses.hist.push({ c: c.id, key: keyOf(ev), list: [...ses.list], up: r > old ? 1 : 0 }); ses.n++; if (r > old) ses.up++;
-  ses.list.shift(); if (r === 1) ses.list.splice(Math.min(5, ses.list.length), 0, c.id);
+  ses.hist.push({ c: c.id, key: keyOf(ev), list: [...ses.list], up: r > old && r > 1 ? 1 : 0 }); ses.n++; if (r > old && r > 1) ses.up++;
+  ses.list.shift();
   // 答えて定着度が変わり、選んだ条件から外れたカードは、もう出さない
   if (ses.f) ses.list = ses.list.filter(i => byId[i] && pick([byId[i]], state, ses.f).length);
   if (ses.mode === 'weak' && Date.now() - ses.t0 >= 3e5) ses.list = [];
@@ -154,11 +156,11 @@ const next = () => ses.list.length ? go2('card') : (doSync(), go2('end'));
 function undo() { const h = ses.hist.pop(); if (!h || !save({ k: 'x', o: h.key })) return; ses.list = h.list; ses.n--; ses.up -= h.up; ses.open = true; go2('card'); note('1つ前の回答を取り消しました。'); }
 function end() {
   if (!ses) return go('home');
-  const t = today(), st = stats(CARDS, state, t), left = ses.f ? pick(CARDS, state, ses.f).length : 0, bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
-  $('end').innerHTML = `<header><div class="in"><h1>${ses.n}回答えました</h1><p style="margin:10px 0 0">${ses.up ? `${ses.up}回、定着度が上がりました。` : ''}${st.streak > 1 ? `${st.streak}日続いています。` : ''}</p></div></header>
-<main class="in">${bad.length ? `<h2>もう一度見たいカード</h2>${bad.map(i => `<button class="gen" data-c="${i}"><div>${byId[i].q}</div></button>`).join('')}` : ''}
-<div style="margin-top:28px">${left ? '<button class="main" id="more">続けて解く</button>' : ''}</div><div class="row"><button id="hm">ホームに戻る</button></div></main>`;
-  if (left) $('more').onclick = more;
+  const t = today(), st = stats(CARDS, state, t), pool = ses.f ? pick(CARDS, state, ses.f) : [], left = pool.length, L = lap(pool, state, ses.f, ord), over = left && L.start, bad = [...new Set(ses.hist.map(h => h.c))].filter(i => state.cards[i]?.lv <= 2);
+  $('end').innerHTML = `<header><div class="in"><h1>${over ? `${L.n - 1}周目が終わりました` : `${ses.n}回答えました`}</h1><p style="margin:10px 0 0">${over ? `${ses.n}回答えました。` : ''}${ses.up ? `${ses.up}回、定着度が上がりました。` : ''}${st.streak > 1 ? `${st.streak}日続いています。` : ''}</p></div></header>
+<main class="in">${left ? `<button class="main" id="more" style="margin-top:24px">${over ? `${L.n}周目に進む（${left}枚）` : '続けて解く'}</button>` : ''}${bad.length ? `<h2>もう一度見たいカード</h2>${bad.map(i => `<button class="gen" data-c="${i}"><div>${byId[i].q}</div></button>`).join('')}` : ''}
+<div class="row" style="margin-top:28px"><button id="hm">ホームに戻る</button></div></main>`;
+  if (left) $('more').onclick = () => begin(ses.f, ses.mode);
   $('hm').onclick = () => { ses = null; go('home'); };
   app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start([byId[b.dataset.c]], 'pick'));
 }

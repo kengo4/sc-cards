@@ -28,7 +28,7 @@ export function replay(events) {
   const seen = new Set(), undone = new Set(), list = [];
   for (const e of events) { const k = keyOf(e); if (seen.has(k)) continue; seen.add(k); if (e.k === 'x') undone.add(e.o); else list.push(e); }
   list.sort((a, b) => a.t - b.t || (a.d < b.d ? -1 : 1));
-  const cards = {}, flags = {}, settings = { ...DEFAULTS }, answers = [], first = {};
+  const cards = {}, flags = {}, settings = { ...DEFAULTS }, answers = [], first = {}, laps = {};
   for (const e of list) {
     if (e.k === 'r' && !undone.has(keyOf(e))) {
       const day = dayOf(e.t);
@@ -37,8 +37,9 @@ export function replay(events) {
       answers.push({ ...e, day });
     } else if (e.k === 'f') { if (e.v) flags[e.c] = { note: e.n || '', t: e.t }; else delete flags[e.c]; }
     else if (e.k === 's') settings[e.n] = e.v;
+    else if (e.k === 'l') laps[e.n] = { n: e.v, t: e.t };
   }
-  return { cards, flags, settings, answers, first };
+  return { cards, flags, settings, answers, first, laps };
 }
 
 // 次の試験日。科目Aが終わったら科目Bへ
@@ -89,6 +90,23 @@ export function arrange(cards, state, today, order = 'auto', rnd) {
   if (order === 'miss') return l.sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0) || t(a) - t(b));
   if (order === 'old') return l.sort((a, b) => (t(a) || Infinity) === (t(b) || Infinity) ? 0 : (t(a) || Infinity) - (t(b) || Infinity));
   return queue(cards, state, today);
+}
+
+// 周回。解いたカードは列の後ろに回り、条件に合う全部を1回ずつ解くまで、同じカードは出ない
+// 1周目は「一度でも解いたか」、2周目からは「その周を始めてから解いたか」で見る。周の始まりは条件ごとに k:'l' の記録で残す
+const lapKey = ({ ex = '', lv = [], g = [], p = [] } = {}) => [ex, [...lv].sort().join(), [...g].sort().join(), [...p].sort().join()].join('|');
+// 「間違えた回数」と「しばらく解いていない」は解いたカードを見直す順番なので、別に数え、始めたときから1周とする
+export const isReview = order => order === 'miss' || order === 'old';
+const keyFor = (f, order) => lapKey(f) + (isReview(order) ? '|見直し' : '');
+const lastAt = state => { const m = {}; for (const a of state.answers) m[a.c] = a.t; return m; };
+export function lap(cards, state, f, order) {
+  const at = lastAt(state), key = keyFor(f, order), l = state.laps[key] || (isReview(order) ? { n: 0, t: Infinity } : { n: 1, t: 0 }), left = l.n ? cards.filter(c => !(at[c.id] > l.t)) : [];
+  return left.length || !cards.length ? { key, n: l.n || 1, left, start: false } : { key, n: l.n + 1, left: [...cards], start: true };
+}
+// 周の中の並べ方。今日解いたカードは後ろに置き、さらに古い半分と新しい半分に分けて並べるので、続けて次の周に入っても近い間隔では出ない
+export function line(left, state, today, order = 'auto', rnd) {
+  const at = lastAt(state), near = c => state.cards[c.id]?.last === today, b = left.filter(near).sort((x, y) => at[x.id] - at[y.id]), h = Math.ceil(b.length / 2), a = arrange(left.filter(c => !near(c)), state, today, order, rnd);
+  return order === 'auto' ? [...a, ...b] : [...a, ...arrange(b.slice(0, h), state, today, order, rnd), ...arrange(b.slice(h), state, today, order, rnd)];
 }
 
 // g は分野の配列。どれか1つに当てはまればよく、空なら全分野。r8 は分野をまたぐ印
